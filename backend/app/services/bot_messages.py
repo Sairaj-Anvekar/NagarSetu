@@ -256,6 +256,6 @@ def summary_keyboard() -> dict:
 def evidence_keyboard() -> dict:
     return inline_keyboard(
         [
-            [("Skip", "evi:skip"), ("Cancel", "evi:cancel")],
+            [("📷 Add photo", "evi:add"), ("Skip", "evi:skip")],
         ]
     )

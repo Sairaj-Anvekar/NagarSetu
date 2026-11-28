@@ -340,6 +340,13 @@ def _handle_callback(
         )
         return
 
+    if data == "evi:add":
+        if state != session_service.State.AWAITING_EVIDENCE:
+            _say(client, inc.chat_id, bot_messages.MSG_USE_BUTTONS)
+            return
+        _say(client, inc.chat_id, "Send the photo now.")
+        return
+
     if data == "evi:skip":
         if state != session_service.State.AWAITING_EVIDENCE:
             _say(client, inc.chat_id, bot_messages.MSG_USE_BUTTONS)
@@ -352,20 +359,6 @@ def _handle_callback(
             inc.chat_id,
             "📍 Now share the exact location of the problem using the button below.",
             markup=location_keyboard("Share my location"),
-        )
-        return
-
-    if data == "evi:cancel":
-        if state != session_service.State.AWAITING_EVIDENCE:
-            _say(client, inc.chat_id, bot_messages.MSG_USE_BUTTONS)
-            return
-        _strip_buttons(client, inc)
-        _discard(inc.chat_id, session)
-        _say(
-            client,
-            inc.chat_id,
-            bot_messages.MSG_CANCELLED,
-            markup=main_menu_keyboard(),
         )
         return
 
