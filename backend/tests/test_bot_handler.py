@@ -1564,7 +1564,7 @@ def test_evidence_wrong_input_stays_in_state(
     _assert_message_invariants(fake_client)
 
 
-def test_evidence_cancel_deletes_session_and_nothing_uploaded(
+def test_evidence_cancel_command_deletes_session_and_nothing_uploaded(
     fake_db: FakeDB,
     fake_client: FakeClient,
     fake_redis: FakeRedis,
@@ -1576,16 +1576,57 @@ def test_evidence_cancel_deletes_session_and_nothing_uploaded(
     )
     assert session_service.load_session(123456) is not None
 
-    # 2. Tap Cancel
+    # 2. Send /cancel during AWAITING_EVIDENCE
     fake_client.edited_markups.clear()
     bot_handler.handle_update(
-        fake_db, fake_client, _cb_update(update_id=2, callback_data="evi:cancel")
+        fake_db, fake_client, _msg_update(update_id=2, text="/cancel")
     )
-    assert len(fake_client.edited_markups) == 1
     assert session_service.load_session(123456) is None
     assert bot_messages.MSG_CANCELLED in fake_client.sent_messages[-1]["text"]
     assert len(fake_storage.objects) == 0
     _assert_message_invariants(fake_client)
+
+
+def test_evidence_add_prompts_and_preserves_session(
+    fake_db: FakeDB,
+    fake_client: FakeClient,
+    fake_redis: FakeRedis,
+) -> None:
+    # 1. Text input moves to AWAITING_EVIDENCE
+    bot_handler.handle_update(
+        fake_db, fake_client, _msg_update(update_id=1, text="Streetlights broken")
+    )
+    sess_before = session_service.load_session(123456)
+    assert sess_before is not None
+    assert sess_before["state"] == session_service.State.AWAITING_EVIDENCE
+
+    # 2. Tap "📷 Add photo"
+    fake_client.answered_callbacks.clear()
+    bot_handler.handle_update(
+        fake_db,
+        fake_client,
+        _cb_update(update_id=2, callback_data="evi:add", callback_id="cb_add_1"),
+    )
+    assert len(fake_client.answered_callbacks) == 1
+    assert fake_client.answered_callbacks[0]["callback_id"] == "cb_add_1"
+    assert fake_client.sent_messages[-1]["text"] == "Send the photo now."
+
+    # Session remains in AWAITING_EVIDENCE and otherwise unchanged
+    sess_after = session_service.load_session(123456)
+    assert sess_after is not None
+    assert sess_after["state"] == session_service.State.AWAITING_EVIDENCE
+    assert sess_after == sess_before
+    _assert_message_invariants(fake_client)
+
+
+def test_evidence_keyboard_has_exactly_two_buttons() -> None:
+    kb = bot_messages.evidence_keyboard()
+    assert "inline_keyboard" in kb
+    buttons = [btn for row in kb["inline_keyboard"] for btn in row]
+    assert len(buttons) == 2
+    assert [btn["callback_data"] for btn in buttons] == ["evi:add", "evi:skip"]
+    assert buttons[0]["text"] == "📷 Add photo"
+    assert buttons[1]["text"] == "Skip"
 
 
 def test_evidence_image_classifier_never_called(
