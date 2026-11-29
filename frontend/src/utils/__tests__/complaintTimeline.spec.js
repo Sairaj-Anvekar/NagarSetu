@@ -75,6 +75,43 @@ describe('complaintTimeline utility', () => {
       expect(steps[1].timestamp).toBe('2026-11-14T10:00:00Z')
       expect(steps[2].timestamp).toBe('2026-11-14T15:00:00Z')
     })
+
+    it('handles uppercase real backend event types (CREATED, ASSIGNED, COMPLETED) case-insensitively', () => {
+      const uppercaseComplaint = {
+        ...baseComplaint,
+        status: 'Completed',
+        logs: [
+          { event_type: 'CREATED', created_at: '2026-11-14T09:00:00Z', details: { tracking_code: 'SAN-1' } },
+          { event_type: 'ASSIGNED', created_at: '2026-11-14T10:00:00Z', details: { worker_id: 101 } },
+          { event_type: 'COMPLETED', created_at: '2026-11-14T15:00:00Z', details: { worker_id: 101 } },
+        ],
+      }
+      const steps = getTimelineSteps(uppercaseComplaint)
+      expect(steps[0].state).toBe('done')
+      expect(steps[0].timestamp).toBe('2026-11-14T09:00:00Z')
+      expect(steps[1].state).toBe('done')
+      expect(steps[1].timestamp).toBe('2026-11-14T10:00:00Z')
+      expect(steps[2].state).toBe('done')
+      expect(steps[2].timestamp).toBe('2026-11-14T15:00:00Z')
+    })
+
+    it('safely handles null/non-object logs and missing log details', () => {
+      const complaintWithMessyLogs = {
+        ...baseComplaint,
+        status: 'In-Progress',
+        logs: [
+          null,
+          undefined,
+          { event_type: null, created_at: null },
+          { event_type: 'STARTED', created_at: '2026-11-14T11:00:00Z', details: null },
+        ],
+      }
+      const steps = getTimelineSteps(complaintWithMessyLogs)
+      expect(steps[0].state).toBe('done')
+      expect(steps[1].state).toBe('current')
+      expect(steps[1].timestamp).toBe('2026-11-14T11:00:00Z')
+      expect(steps[2].state).toBe('future')
+    })
   })
 
   describe('formatOverdueDays', () => {

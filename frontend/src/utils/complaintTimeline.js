@@ -28,15 +28,16 @@ export function getTimelineSteps(complaint) {
   let completedTime = complaint.resolved_at || complaint.resolution?.completed_at || null
 
   for (const log of logs) {
-    const type = (log?.event_type || '').toLowerCase()
+    if (!log || typeof log !== 'object') continue
+    const type = typeof log.event_type === 'string' ? log.event_type.trim().toLowerCase() : ''
     if (!submittedTime && type === 'created') {
-      submittedTime = log.created_at
+      submittedTime = log.created_at || null
     }
     if (!inProgressTime && (type === 'started' || type === 'assigned' || type === 'in_progress')) {
-      inProgressTime = log.created_at
+      inProgressTime = log.created_at || null
     }
     if (!completedTime && (type === 'resolved' || type === 'completed')) {
-      completedTime = log.created_at
+      completedTime = log.created_at || null
     }
   }
 
