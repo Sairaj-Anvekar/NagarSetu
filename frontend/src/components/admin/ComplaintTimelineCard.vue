@@ -18,16 +18,54 @@ const logs = computed(() => {
   return Array.isArray(props.complaint?.logs) ? props.complaint.logs : []
 })
 
-function formatEventType(type) {
-  if (!type || typeof type !== 'string') return 'Update'
-  const mapping = {
-    created: 'Submitted',
-    assigned: 'Assigned',
-    started: 'Work started',
-    deferred: 'Deferred',
-    resolved: 'Completed',
+function formatEventType(eventOrType, maybeDetails) {
+  let type = ''
+  let details = null
+
+  if (eventOrType && typeof eventOrType === 'object') {
+    type = typeof eventOrType.event_type === 'string' ? eventOrType.event_type.trim() : ''
+    details =
+      eventOrType.details && typeof eventOrType.details === 'object' ? eventOrType.details : null
+  } else if (typeof eventOrType === 'string') {
+    type = eventOrType.trim()
+    details = maybeDetails && typeof maybeDetails === 'object' ? maybeDetails : null
   }
-  return mapping[type.toLowerCase()] || type.charAt(0).toUpperCase() + type.slice(1)
+
+  if (!type) return 'Event'
+
+  const normalized = type.toLowerCase()
+  switch (normalized) {
+    case 'created':
+      return 'Complaint Submitted'
+    case 'classified': {
+      const conf = details?.confidence
+      if (typeof conf === 'number' && !Number.isNaN(conf)) {
+        const pct = conf <= 1 ? Math.round(conf * 100) : Math.round(conf)
+        return `Category predicted by AI (${pct}%)`
+      }
+      return 'Category predicted by AI'
+    }
+    case 'confirmed':
+      return 'Category confirmed'
+    case 'assigned':
+      return 'Assigned to a worker'
+    case 'started':
+      return 'Work started'
+    case 'deferred': {
+      if (details?.reason === 'worker_deactivated') {
+        return 'Worker was deactivated; task will be reassigned'
+      }
+      return 'Task Deferred'
+    }
+    case 'resolved':
+    case 'completed':
+      return 'Marked completed'
+    default: {
+      const humanised = type.replace(/[_-]+/g, ' ').trim().toLowerCase()
+      if (!humanised) return 'Event'
+      return humanised.charAt(0).toUpperCase() + humanised.slice(1)
+    }
+  }
 }
 
 function formatActor(actor) {
@@ -38,7 +76,7 @@ function formatActor(actor) {
     admin: 'Administrator',
     system: 'System',
   }
-  return mapping[actor.toLowerCase()] || actor.charAt(0).toUpperCase() + actor.slice(1)
+  return mapping[actor.toLowerCase()] || actor.charAt(0).toUpperCase() + actor.slice(1).toLowerCase()
 }
 
 function getStepStateLabel(state) {
@@ -130,7 +168,7 @@ function getStepStateLabel(state) {
             class="list-group-item px-0 py-2 d-flex flex-wrap justify-content-between align-items-center gap-2"
           >
             <div>
-              <span class="fw-semibold">{{ formatEventType(log.event_type) }}</span>
+              <span class="fw-semibold">{{ formatEventType(log) }}</span>
               <span v-if="formatActor(log.actor_type)" class="text-secondary small ms-2">
                 by {{ formatActor(log.actor_type) }}
               </span>

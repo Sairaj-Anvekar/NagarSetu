@@ -26,6 +26,7 @@ function formatAmount(absMinutes) {
  */
 export function isOverdue(task, now = Date.now()) {
   if (task?.status === 'Completed') return false
+  if (task?.is_overdue === true) return true
   if (task?.sla_deadline) {
     // Reuse getDueInfo for the Date-parsing and boundary logic.
     return getDueInfo(task.sla_deadline, now).overdue

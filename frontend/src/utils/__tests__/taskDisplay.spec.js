@@ -58,6 +58,48 @@ describe('isOverdue', () => {
     const task = makeTask({ sla_deadline: '2026-01-14T00:00:00.000Z' })
     expect(isOverdue(task, new Date(NOW))).toBe(true)
   })
+
+  it('returns true when is_overdue is true even when sla_deadline is in the future', () => {
+    const task = makeTask({
+      sla_deadline: '2026-01-20T00:00:00.000Z', // 5 days in the future
+      is_overdue: true,
+    })
+    expect(isOverdue(task, NOW)).toBe(true)
+  })
+
+  it('returns true when is_overdue is true and sla_deadline is missing or null', () => {
+    const task = {
+      id: 't-real-1',
+      status: 'In-Progress',
+      is_overdue: true,
+    }
+    expect(isOverdue(task, NOW)).toBe(true)
+  })
+
+  it('returns true by deadline when is_overdue is false but sla_deadline is in the past', () => {
+    const task = makeTask({
+      sla_deadline: '2026-01-10T00:00:00.000Z', // in the past
+      is_overdue: false,
+    })
+    expect(isOverdue(task, NOW)).toBe(true)
+  })
+
+  it('returns true by deadline when is_overdue is missing/undefined but sla_deadline is in the past', () => {
+    const task = {
+      id: 't-real-2',
+      status: 'Submitted',
+      sla_deadline: '2026-01-10T00:00:00.000Z',
+    }
+    expect(isOverdue(task, NOW)).toBe(true)
+  })
+
+  it('returns false when is_overdue is false and sla_deadline is in the future', () => {
+    const task = makeTask({
+      sla_deadline: '2026-01-20T00:00:00.000Z',
+      is_overdue: false,
+    })
+    expect(isOverdue(task, NOW)).toBe(false)
+  })
 })
 
 // ---------------------------------------------------------------------------

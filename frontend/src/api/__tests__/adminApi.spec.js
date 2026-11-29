@@ -95,6 +95,69 @@ describe('normalizeStats', () => {
       pending_triage: 0,
     })
   })
+
+  it('parses unassigned_by_zone when present as an array or object map and omits it when absent', () => {
+    const withArray = {
+      unassigned_by_zone: [
+        { zone: 'Zone A', count: 3 },
+        { zone: 'Zone B', count: 1 },
+      ],
+    }
+    const resArray = normalizeStats(withArray)
+    expect(resArray.unassigned_by_zone).toEqual([
+      { zone: 'Zone A', count: 3 },
+      { zone: 'Zone B', count: 1 },
+    ])
+
+    const withObject = {
+      unassigned_by_zone: {
+        'Zone A': 5,
+        'Zone C': 2,
+      },
+    }
+    const resObject = normalizeStats(withObject)
+    expect(resObject.unassigned_by_zone).toEqual([
+      { zone: 'Zone A', count: 5 },
+      { zone: 'Zone C', count: 2 },
+    ])
+
+    const withoutField = {
+      totals: { total: 1 },
+    }
+    const resWithout = normalizeStats(withoutField)
+    expect('unassigned_by_zone' in resWithout).toBe(false)
+  })
+
+  it('reads overdue and unassigned from totals first and falls back to top-level fields', () => {
+    // 1. Both present in totals: totals takes priority
+    const totalsPriority = {
+      totals: { overdue: 4, unassigned: 6 },
+      overdue: 10,
+      unassigned: 12,
+    }
+    const res1 = normalizeStats(totalsPriority)
+    expect(res1.totals.overdue).toBe(4)
+    expect(res1.totals.unassigned).toBe(6)
+
+    // 2. Missing from totals: falls back to top-level raw fields
+    const topLevelFallback = {
+      totals: {},
+      overdue: 8,
+      unassigned: 9,
+    }
+    const res2 = normalizeStats(topLevelFallback)
+    expect(res2.totals.overdue).toBe(8)
+    expect(res2.totals.unassigned).toBe(9)
+
+    // 3. Totals missing completely: falls back to top-level raw fields
+    const noTotalsObject = {
+      overdue: 7,
+      unassigned: 3,
+    }
+    const res3 = normalizeStats(noTotalsObject)
+    expect(res3.totals.overdue).toBe(7)
+    expect(res3.totals.unassigned).toBe(3)
+  })
 })
 
 describe('fetchStats', () => {
@@ -578,6 +641,41 @@ describe('normalizeHotspotItem', () => {
       label: 'Hotspot 1',
       category: '',
     })
+  })
+
+  it('preserves zone as string or object label when present, and omits zone when missing or empty', () => {
+    // 1. Zone as plain string
+    const itemWithStringZone = {
+      id: 'hs-1',
+      latitude: 17.68,
+      longitude: 75.88,
+      count: 5,
+      zone: 'Zone A',
+    }
+    const resString = normalizeHotspotItem(itemWithStringZone, 0)
+    expect(resString.zone).toBe('Zone A')
+
+    // 2. Zone as object with name
+    const itemWithObjectZone = {
+      id: 'hs-2',
+      latitude: 17.68,
+      longitude: 75.88,
+      count: 5,
+      zone: { id: 'z1', name: 'Zone B' },
+    }
+    const resObject = normalizeHotspotItem(itemWithObjectZone, 1)
+    expect(resObject.zone).toBe('Zone B')
+
+    // 3. Zone missing or empty string: key is omitted
+    const itemWithEmptyZone = {
+      id: 'hs-3',
+      latitude: 17.68,
+      longitude: 75.88,
+      count: 5,
+      zone: '   ',
+    }
+    const resEmpty = normalizeHotspotItem(itemWithEmptyZone, 2)
+    expect('zone' in resEmpty).toBe(false)
   })
 })
 

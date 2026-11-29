@@ -1,4 +1,5 @@
 import http from './http'
+import { labelOf } from '../utils/labelOf'
 
 /**
  * Normalizes the raw stats payload from the API into a safe, consistent structure.
@@ -55,7 +56,34 @@ export function normalizeStats(raw) {
       }))
     : []
 
-  return {
+  let unassignedByZone = null
+  if (Array.isArray(raw.unassigned_by_zone)) {
+    unassignedByZone = raw.unassigned_by_zone.map((item) => ({
+      zone: typeof item?.zone === 'string' ? item.zone : '',
+      count: typeof item?.count === 'number' && !Number.isNaN(item.count) ? item.count : 0,
+    }))
+  } else if (raw.unassigned_by_zone && typeof raw.unassigned_by_zone === 'object') {
+    unassignedByZone = Object.entries(raw.unassigned_by_zone).map(([zone, count]) => ({
+      zone: typeof zone === 'string' ? zone : '',
+      count: typeof count === 'number' && !Number.isNaN(count) ? count : 0,
+    }))
+  }
+
+  const overdue =
+    typeof rawTotals.overdue === 'number' && !Number.isNaN(rawTotals.overdue)
+      ? rawTotals.overdue
+      : typeof raw.overdue === 'number' && !Number.isNaN(raw.overdue)
+        ? raw.overdue
+        : 0
+
+  const unassigned =
+    typeof rawTotals.unassigned === 'number' && !Number.isNaN(rawTotals.unassigned)
+      ? rawTotals.unassigned
+      : typeof raw.unassigned === 'number' && !Number.isNaN(raw.unassigned)
+        ? raw.unassigned
+        : 0
+
+  const normalized = {
     department: {
       id: dept.id !== undefined && dept.id !== null ? String(dept.id) : '',
       name: typeof dept.name === 'string' ? dept.name : '',
@@ -77,14 +105,8 @@ export function normalizeStats(raw) {
         typeof rawTotals.completed === 'number' && !Number.isNaN(rawTotals.completed)
           ? rawTotals.completed
           : 0,
-      overdue:
-        typeof rawTotals.overdue === 'number' && !Number.isNaN(rawTotals.overdue)
-          ? rawTotals.overdue
-          : 0,
-      unassigned:
-        typeof rawTotals.unassigned === 'number' && !Number.isNaN(rawTotals.unassigned)
-          ? rawTotals.unassigned
-          : 0,
+      overdue,
+      unassigned,
     },
     by_category: byCategory,
     by_zone: byZone,
@@ -93,6 +115,12 @@ export function normalizeStats(raw) {
         ? raw.pending_triage
         : 0,
   }
+
+  if (unassignedByZone !== null) {
+    normalized.unassigned_by_zone = unassignedByZone
+  }
+
+  return normalized
 }
 
 /**
@@ -458,7 +486,9 @@ export function normalizeHotspotItem(item, index = 0, fallbackCategory = '') {
       ? item.category.trim()
       : fallbackCategory || ''
 
-  return {
+  const zone = labelOf(item.zone)
+
+  const normalized = {
     id,
     lat,
     lng,
@@ -466,6 +496,12 @@ export function normalizeHotspotItem(item, index = 0, fallbackCategory = '') {
     label,
     category,
   }
+
+  if (zone) {
+    normalized.zone = zone
+  }
+
+  return normalized
 }
 
 /**
