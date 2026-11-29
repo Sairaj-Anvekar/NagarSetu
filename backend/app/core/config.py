@@ -41,8 +41,9 @@ class Settings(BaseSettings):
     hotspot_label_budget_seconds: float = 6.0
 
     image_model_enabled: bool = True
-    image_model_path: str = "/app/app/ml/models/smart_grievance_mobilenetv2_v2_with_rejection.keras"
+    image_model_path: str = "/app/app/ml/models/smart_grievance_model_v2.keras"
     image_min_side_px: int = 100
+    image_reject_threshold: float = 0.60
     image_review_margin: float = 0.4
 
 
