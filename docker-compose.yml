@@ -72,6 +72,7 @@ services:
       S3_ACCESS_KEY_ID: test
       S3_SECRET_ACCESS_KEY: test
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      SIGNED_URL_EXPIRE_SECONDS: ${SIGNED_URL_EXPIRE_SECONDS:-3600}
     depends_on:
       db:
         condition: service_healthy
