@@ -16,6 +16,7 @@ from app.models import (
 from app.services import (
     admin_complaint_service,
     admin_stats_service,
+    admin_triage_service,
     assignment_service,
     complaint_service,
     storage_service,
@@ -420,6 +421,53 @@ def run_checks() -> int:
             )
         except Exception as e:
             record_result(12, "Assignment engine test check", False, str(e))
+
+        # Check 13: the triage list service returns exactly 4 pending and 2 reviewed
+        # for the Sanitation admin, every item has a zone and classifier_source,
+        # and reviewed items have reviewed_at
+        try:
+            pending_items, pending_total = admin_triage_service.list_triage(
+                db, dept.id, status="pending"
+            )
+            reviewed_items, reviewed_total = admin_triage_service.list_triage(
+                db, dept.id, status="reviewed"
+            )
+
+            all_items = pending_items + reviewed_items
+            has_zones = all(
+                item.zone is not None and bool(item.zone.name)
+                for item in all_items
+            )
+            has_sources = all(
+                bool(item.classifier_source) for item in all_items
+            )
+            reviewed_have_dates = all(
+                item.reviewed_at is not None for item in reviewed_items
+            )
+
+            ok_13 = (
+                pending_total == 4
+                and len(pending_items) == 4
+                and reviewed_total == 2
+                and len(reviewed_items) == 2
+                and has_zones
+                and has_sources
+                and reviewed_have_dates
+            )
+            err_msg_13 = (
+                f"pending={pending_total}, reviewed={reviewed_total}, "
+                f"has_zones={has_zones}, has_sources={has_sources}, "
+                f"reviewed_have_dates={reviewed_have_dates}"
+            )
+            record_result(
+                13,
+                "Triage list service returns exactly 4 pending and 2 reviewed for Sanitation "
+                "with zone, classifier_source, and reviewed_at",
+                ok_13,
+                err_msg_13,
+            )
+        except Exception as e:
+            record_result(13, "Triage list verification check", False, str(e))
 
     print(f"\nResult: {passed} passed, {failed} failed")
     return 0 if failed == 0 else 1
