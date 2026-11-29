@@ -307,6 +307,7 @@ onMounted(() => {
         <TriageReviewPanel
           :item="selectedItem"
           :status="activeTab"
+          :has-items="items.length > 0"
           :is-submitting="isSubmitting"
           :admin-department="adminDepartment"
           @confirm="handleConfirmCategory"

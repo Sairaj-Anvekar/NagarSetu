@@ -154,4 +154,43 @@ describe('TriageReviewPanel', () => {
     expect(wrapper.text()).not.toContain('[object Object]')
     expect(wrapper.text()).not.toContain('{')
   })
+
+  it('renders calm empty state when queue has no pending cases to review', () => {
+    const wrapper = mount(TriageReviewPanel, {
+      props: {
+        item: null,
+        hasItems: false,
+        status: 'pending',
+      },
+    })
+
+    const placeholder = wrapper.get('[data-test="review-placeholder"]')
+    expect(placeholder.text()).toContain('No cases waiting for review.')
+    expect(placeholder.text()).toContain('New low-confidence complaints will appear here.')
+  })
+
+  it('renders calm empty state when queue has no reviewed cases', () => {
+    const wrapper = mount(TriageReviewPanel, {
+      props: {
+        item: null,
+        hasItems: false,
+        status: 'reviewed',
+      },
+    })
+
+    const placeholder = wrapper.get('[data-test="review-placeholder"]')
+    expect(placeholder.text()).toContain('No reviewed cases yet.')
+  })
+
+  it('renders select prompt when queue has items but no case is selected', () => {
+    const wrapper = mount(TriageReviewPanel, {
+      props: {
+        item: null,
+        hasItems: true,
+      },
+    })
+
+    const placeholder = wrapper.get('[data-test="review-placeholder"]')
+    expect(placeholder.text()).toContain('Select a case from the list to review.')
+  })
 })

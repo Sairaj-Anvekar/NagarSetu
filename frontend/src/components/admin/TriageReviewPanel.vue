@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import CategoryPicker from './CategoryPicker.vue'
 import LoadingSpinner from '../LoadingSpinner.vue'
+import EmptyState from '../EmptyState.vue'
 import {
   ADMIN_DEPARTMENT,
   CATEGORY_NAMES,
@@ -18,6 +19,10 @@ const props = defineProps({
   status: {
     type: String,
     default: 'pending',
+  },
+  hasItems: {
+    type: Boolean,
+    default: true,
   },
   isSubmitting: {
     type: Boolean,
@@ -85,7 +90,16 @@ function handleConfirm() {
 
 <template>
   <div v-if="!item" class="ns-triage-review-card ns-review-placeholder" data-test="review-placeholder">
-    <p class="text-secondary">Select a case from the list to review.</p>
+    <EmptyState
+      v-if="!hasItems && status === 'pending'"
+      title="No cases waiting for review."
+      message="New low-confidence complaints will appear here."
+    />
+    <EmptyState
+      v-else-if="!hasItems"
+      title="No reviewed cases yet."
+    />
+    <p v-else class="text-secondary">Select a case from the list to review.</p>
   </div>
 
   <div v-else class="ns-triage-review-card" data-test="triage-review-panel">
