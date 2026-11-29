@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta, timezone
 from typing import Any
 
 from sqlalchemy import and_, func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from app.models import (
     Complaint,
@@ -121,8 +121,9 @@ def list_complaints(
     count_stmt = _apply_filters(count_stmt, filters, now)
     total = db.scalar(count_stmt) or 0
 
+    ResolverWorker = aliased(Worker, name="resolver_worker")
     base_stmt = (
-        select(Complaint, Zone, Worker)
+        select(Complaint, Zone, Worker, Resolution, ResolverWorker)
         .outerjoin(Zone, Complaint.zone_id == Zone.id)
         .outerjoin(
             ComplaintAssignment,
@@ -132,6 +133,8 @@ def list_complaints(
             ),
         )
         .outerjoin(Worker, ComplaintAssignment.worker_id == Worker.id)
+        .outerjoin(Resolution, Resolution.complaint_id == Complaint.id)
+        .outerjoin(ResolverWorker, Resolution.worker_id == ResolverWorker.id)
         .where(Complaint.department_id == department_id)
     )
     stmt = _apply_filters(base_stmt, filters, now)
@@ -142,27 +145,36 @@ def list_complaints(
     )
 
     rows = db.execute(stmt).all()
-    items = [
-        AdminComplaintItem(
-            id=str(complaint.id),
-            tracking_code=complaint.tracking_code,
-            category=complaint.category,
-            status=complaint.status,
-            priority=complaint.priority,
-            zone=RefOut(id=str(zone.id), name=zone.name) if zone else None,
-            assigned_worker=(
-                RefOut(id=str(worker.id), name=worker.name) if worker else None
-            ),
-            description=complaint.description,
-            sla_deadline=complaint.sla_deadline,
-            is_overdue=complaint_service.is_overdue(
-                complaint.sla_deadline, complaint.status, now
-            ),
-            created_at=complaint.created_at,
-            resolved_at=complaint.resolved_at,
+    items: list[AdminComplaintItem] = []
+    for complaint, zone, worker, resolution, res_worker in rows:
+        resolved_by = None
+        if complaint.status == "Completed" and resolution:
+            if res_worker:
+                resolved_by = RefOut(id=str(res_worker.id), name=res_worker.name)
+            elif resolution.worker_id:
+                resolved_by = RefOut(id=str(resolution.worker_id), name="Unknown")
+
+        items.append(
+            AdminComplaintItem(
+                id=str(complaint.id),
+                tracking_code=complaint.tracking_code,
+                category=complaint.category,
+                status=complaint.status,
+                priority=complaint.priority,
+                zone=RefOut(id=str(zone.id), name=zone.name) if zone else None,
+                assigned_worker=(
+                    RefOut(id=str(worker.id), name=worker.name) if worker else None
+                ),
+                description=complaint.description,
+                sla_deadline=complaint.sla_deadline,
+                is_overdue=complaint_service.is_overdue(
+                    complaint.sla_deadline, complaint.status, now
+                ),
+                created_at=complaint.created_at,
+                resolved_at=complaint.resolved_at,
+                resolved_by=resolved_by,
+            )
         )
-        for complaint, zone, worker in rows
-    ]
     return items, total
 
 
