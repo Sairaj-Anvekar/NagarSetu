@@ -15,3 +15,41 @@ jobs:
       - run: pip install ruff==0.17.6
       - run: ruff check .
         working-directory: backend
+
+  backend-tests:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: sgs
+          POSTGRES_PASSWORD: sgs_ci
+          POSTGRES_DB: sgs
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U sgs"
+          --health-interval 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-retries 10
+    env:
+      APP_ENV: development
+      DATABASE_URL: postgresql+psycopg://sgs:sgs_ci@localhost:5432/sgs
+      REDIS_URL: redis://localhost:6379/0
+      JWT_SECRET_KEY: ci-only-secret-not-used-anywhere-else
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements.txt -r requirements-dev.txt
+        working-directory: backend
+      - run: alembic upgrade head
+        working-directory: backend
+      - run: pytest -q
+        working-directory: backend
