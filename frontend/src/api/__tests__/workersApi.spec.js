@@ -65,6 +65,43 @@ describe('normalizeWorker', () => {
     const raw = { id: '104', name: 'Worker' }
     expect(normalizeWorker(raw).is_active).toBe(false)
   })
+
+  it('retains active_tasks when given a non-negative integer number', () => {
+    const raw = { id: '105', active_tasks: 5 }
+    const result = normalizeWorker(raw)
+    expect(result.active_tasks).toBe(5)
+  })
+
+  it('parses active_tasks from a valid numeric string', () => {
+    const raw = { id: '106', active_tasks: '3' }
+    const result = normalizeWorker(raw)
+    expect(result.active_tasks).toBe(3)
+  })
+
+  it('retains active_tasks when 0 as a number or string', () => {
+    const fromNum = normalizeWorker({ id: '107', active_tasks: 0 })
+    expect(fromNum.active_tasks).toBe(0)
+
+    const fromStr = normalizeWorker({ id: '108', active_tasks: '0' })
+    expect(fromStr.active_tasks).toBe(0)
+  })
+
+  it('omits active_tasks when missing or null', () => {
+    const missing = normalizeWorker({ id: '109' })
+    expect(missing).not.toHaveProperty('active_tasks')
+
+    const withNull = normalizeWorker({ id: '110', active_tasks: null })
+    expect(withNull).not.toHaveProperty('active_tasks')
+  })
+
+  it('omits active_tasks when negative, decimal, or garbage', () => {
+    expect(normalizeWorker({ id: '111', active_tasks: -1 })).not.toHaveProperty('active_tasks')
+    expect(normalizeWorker({ id: '112', active_tasks: '-2' })).not.toHaveProperty('active_tasks')
+    expect(normalizeWorker({ id: '113', active_tasks: 2.5 })).not.toHaveProperty('active_tasks')
+    expect(normalizeWorker({ id: '114', active_tasks: '3.14' })).not.toHaveProperty('active_tasks')
+    expect(normalizeWorker({ id: '115', active_tasks: 'garbage' })).not.toHaveProperty('active_tasks')
+    expect(normalizeWorker({ id: '116', active_tasks: NaN })).not.toHaveProperty('active_tasks')
+  })
 })
 
 describe('workersApi HTTP requests', () => {

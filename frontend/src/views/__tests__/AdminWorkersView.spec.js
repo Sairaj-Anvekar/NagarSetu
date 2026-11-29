@@ -730,4 +730,91 @@ describe('AdminWorkersView - Actions, Errors & Lifecycle', () => {
     expect(items[3].text()).toContain('Zone D')
     expect(items[3].find('.zone-coverage-none-pill').text()).toBe('No worker')
   })
+
+  it('renders 0, positive counts, and fallback dash for active tasks across active and deactivated workers', async () => {
+    const customWorkers = [
+      {
+        id: '101',
+        name: 'Ravi Patil',
+        phone: '+919876543210',
+        department: 'Solid Waste Management',
+        zone: 'Zone A',
+        is_active: true,
+        active_tasks: 0,
+      },
+      {
+        id: '102',
+        name: 'Anita Sharma',
+        phone: '+919123456780',
+        department: 'Water Supply Board',
+        zone: 'Zone B',
+        is_active: true,
+        active_tasks: 7,
+      },
+      {
+        id: '103',
+        name: 'Deactivated Worker With Tasks',
+        phone: '+919000000000',
+        department: 'Roads & Public Works',
+        zone: 'Zone C',
+        is_active: false,
+        active_tasks: 3,
+      },
+      {
+        id: '104',
+        name: 'Deactivated Worker Zero Tasks',
+        phone: '+919555500000',
+        department: 'Solid Waste Management',
+        zone: 'Zone B',
+        is_active: false,
+        active_tasks: 0,
+      },
+      {
+        id: '105',
+        name: 'Worker Missing Tasks',
+        phone: '+919666600000',
+        department: 'Stormwater & Drainage',
+        zone: 'Zone D',
+        is_active: true,
+      },
+      {
+        id: '106',
+        name: 'Worker Null Tasks',
+        phone: '+919777700000',
+        department: 'Municipal Electrical Wing',
+        zone: 'Zone A',
+        is_active: true,
+        active_tasks: null,
+      },
+    ]
+
+    fetchWorkers.mockResolvedValueOnce({
+      items: customWorkers,
+      total: customWorkers.length,
+    })
+
+    const wrapper = mount(AdminWorkersView)
+    await flushPromises()
+
+    const taskCells = wrapper.findAll('.worker-active-tasks')
+    expect(taskCells).toHaveLength(6)
+
+    // active worker with 0 active tasks renders "0"
+    expect(taskCells[0].text()).toBe('0')
+
+    // active worker with positive active tasks renders "7"
+    expect(taskCells[1].text()).toBe('7')
+
+    // deactivated worker with positive active tasks renders "3"
+    expect(taskCells[2].text()).toBe('3')
+
+    // deactivated worker with 0 active tasks renders "0"
+    expect(taskCells[3].text()).toBe('0')
+
+    // worker with missing active tasks renders "—"
+    expect(taskCells[4].text()).toBe('—')
+
+    // worker with null active tasks renders "—"
+    expect(taskCells[5].text()).toBe('—')
+  })
 })
