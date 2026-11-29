@@ -7,6 +7,14 @@ const props = defineProps({
     type: [Object, String],
     default: null,
   },
+  status: {
+    type: String,
+    default: '',
+  },
+  resolver: {
+    type: [Object, String],
+    default: null,
+  },
 })
 
 const workerName = computed(() => {
@@ -22,6 +30,26 @@ const workerName = computed(() => {
   return ''
 })
 
+const resolverName = computed(() => {
+  if (!props.resolver) return ''
+  if (typeof props.resolver === 'string') {
+    return props.resolver.trim()
+  }
+  if (typeof props.resolver === 'object' && typeof props.resolver.name === 'string') {
+    return props.resolver.name.trim()
+  }
+  return ''
+})
+
+const isCompleted = computed(() => props.status === 'Completed')
+
+const completedText = computed(() => {
+  if (resolverName.value) {
+    return `Completed by ${resolverName.value}`
+  }
+  return 'Completed'
+})
+
 const initials = computed(() => {
   return workerName.value ? getInitials(workerName.value) : ''
 })
@@ -33,6 +61,7 @@ const initials = computed(() => {
       <span class="worker-avatar" aria-hidden="true">{{ initials }}</span>
       <span class="worker-name">{{ workerName }}</span>
     </template>
+    <span v-else-if="isCompleted" class="worker-completed-text">{{ completedText }}</span>
     <span v-else class="worker-unassigned-pill">Unassigned</span>
   </div>
 </template>
@@ -63,6 +92,12 @@ const initials = computed(() => {
   font-size: 13px;
   font-weight: 600;
   color: #0E2233;
+  line-height: 1.2;
+}
+
+.worker-completed-text {
+  font-size: 13px;
+  color: var(--ns-slate, #5A6B7B);
   line-height: 1.2;
 }
 

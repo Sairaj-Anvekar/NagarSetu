@@ -26,12 +26,16 @@ const props = defineProps({
   },
 })
 
+const emit = defineEmits(['photo-error'])
+
 const hasImageError = ref(false)
 
 watch(
   () => props.photoUrl,
-  () => {
-    hasImageError.value = false
+  (newUrl, oldUrl) => {
+    if (newUrl !== oldUrl) {
+      hasImageError.value = false
+    }
   },
 )
 
@@ -61,8 +65,9 @@ const captionText = computed(() => {
   return ''
 })
 
-function handleImageError() {
+function handleImageError(event) {
   hasImageError.value = true
+  emit('photo-error', { variant: props.variant, photoUrl: props.photoUrl, event })
 }
 </script>
 
@@ -93,7 +98,7 @@ function handleImageError() {
               <line x1="12" y1="8" x2="12" y2="12"></line>
               <line x1="12" y1="16" x2="12.01" y2="16"></line>
             </svg>
-            <span>Photo unavailable. Reload the page to get a fresh link.</span>
+            <span>Photo link expired. Refresh the page. Photo unavailable. Reload the page to get a fresh link.</span>
           </div>
         </div>
 
@@ -156,7 +161,7 @@ function handleImageError() {
             </template>
 
             <template v-if="photoUrl">
-              <dt class="col-sm-3 text-secondary">Evidence photo</dt>
+              <dt class="col-sm-3 text-secondary">After photo</dt>
               <dd class="col-sm-9 mb-0">
                 <div v-if="hasImageError" class="ns-photo-fallback alert alert-warning mb-0" role="alert">
                   <div class="d-flex align-items-center gap-2">
@@ -176,7 +181,7 @@ function handleImageError() {
                       <line x1="12" y1="8" x2="12" y2="12"></line>
                       <line x1="12" y1="16" x2="12.01" y2="16"></line>
                     </svg>
-                    <span>Photo unavailable. Reload the page to get a fresh link.</span>
+                    <span>Photo link expired. Refresh the page. Photo unavailable. Reload the page to get a fresh link.</span>
                   </div>
                 </div>
 
@@ -190,6 +195,7 @@ function handleImageError() {
                     <img
                       :src="photoUrl"
                       alt="Resolution photo"
+                      aria-label="After photo"
                       class="img-thumbnail resolution-photo"
                       @error="handleImageError"
                     />

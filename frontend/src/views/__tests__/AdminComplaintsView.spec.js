@@ -348,6 +348,65 @@ describe('AdminComplaintsView — table columns, links, badges, and pagination',
     expect(rows[2].find('.ns-overdue-flag').exists()).toBe(false)
   })
 
+  it('renders "Completed" instead of "Unassigned" for completed complaints with null worker', async () => {
+    const completedItems = [
+      {
+        id: '201',
+        tracking_code: 'SAN-201',
+        category: 'Garbage Dump',
+        status: 'Completed',
+        priority: 'medium',
+        zone: { id: '1', name: 'Zone A' },
+        assigned_worker: null,
+        sla_deadline: '2026-11-20T10:00:00Z',
+        is_overdue: false,
+        created_at: '2026-11-14T09:00:00Z',
+        resolved_at: '2026-11-15T10:00:00Z',
+      },
+      {
+        id: '202',
+        tracking_code: 'SAN-202',
+        category: 'Drainage Issue',
+        status: 'Completed',
+        priority: 'high',
+        zone: { id: '2', name: 'Zone B' },
+        assigned_worker: null,
+        sla_deadline: '2026-11-20T10:00:00Z',
+        is_overdue: false,
+        created_at: '2026-11-14T09:00:00Z',
+        resolved_at: '2026-11-15T11:00:00Z',
+        resolution: {
+          worker: { id: 'w1', name: 'Ravi Patil' },
+        },
+      },
+    ]
+
+    vi.spyOn(adminApi, 'fetchAdminComplaints').mockResolvedValueOnce({
+      items: completedItems,
+      total: 2,
+      page: 1,
+      pageSize: 20,
+    })
+
+    const { wrapper } = await mountView()
+    await flushPromises()
+
+    const rows = wrapper.findAll('tbody tr')
+    expect(rows).toHaveLength(2)
+
+    // Row 1: Completed without resolver name -> "Completed", no "Unassigned" pill
+    expect(rows[0].text()).toContain('Completed')
+    expect(rows[0].text()).not.toContain('Unassigned')
+    expect(rows[0].find('.worker-unassigned-pill').exists()).toBe(false)
+    expect(rows[0].find('.worker-completed-text').text()).toBe('Completed')
+
+    // Row 2: Completed with resolver name -> "Completed by Ravi Patil", no "Unassigned" pill
+    expect(rows[1].text()).toContain('Completed by Ravi Patil')
+    expect(rows[1].text()).not.toContain('Unassigned')
+    expect(rows[1].find('.worker-unassigned-pill').exists()).toBe(false)
+    expect(rows[1].find('.worker-completed-text').text()).toBe('Completed by Ravi Patil')
+  })
+
   it('renders pagination with Previous disabled on page 1 and Next disabled on last page', async () => {
     vi.spyOn(adminApi, 'fetchAdminComplaints').mockResolvedValueOnce({
       items: sampleItems,

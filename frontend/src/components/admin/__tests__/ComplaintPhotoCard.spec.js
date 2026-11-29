@@ -125,5 +125,63 @@ describe('ComplaintPhotoCard', () => {
       expect(wrapper.text()).not.toContain('Resolution note')
       expect(wrapper.find('img[alt="Resolution photo"]').exists()).toBe(false)
     })
+
+    it('labels the completion evidence photo as "After photo" in the details list', () => {
+      const wrapper = mount(ComplaintPhotoCard, {
+        props: {
+          variant: 'resolution',
+          isCompleted: true,
+          photoUrl: resolutionData.photo_url,
+          resolution: resolutionData,
+        },
+      })
+
+      expect(wrapper.text()).toContain('After photo')
+      const dts = wrapper.findAll('dt')
+      const labels = dts.map((dt) => dt.text())
+      expect(labels).toContain('After photo')
+    })
+
+    it('renders worker note strictly as plain text escaping HTML tags', () => {
+      const xssNote = '<strong>Pothole repaired</strong> with <script>alert(1)</script>'
+      const wrapper = mount(ComplaintPhotoCard, {
+        props: {
+          variant: 'resolution',
+          isCompleted: true,
+          resolution: {
+            ...resolutionData,
+            note: xssNote,
+          },
+        },
+      })
+
+      expect(wrapper.find('dd.text-break').text()).toBe(xssNote)
+      expect(wrapper.find('strong').exists()).toBe(false)
+      expect(wrapper.find('script').exists()).toBe(false)
+    })
+
+    it('emits "photo-error" event and shows expired link message when resolution photo fails', async () => {
+      const wrapper = mount(ComplaintPhotoCard, {
+        props: {
+          variant: 'resolution',
+          isCompleted: true,
+          photoUrl: 'https://storage.local/expired-link.jpg',
+          resolution: {
+            ...resolutionData,
+            photo_url: 'https://storage.local/expired-link.jpg',
+          },
+        },
+      })
+
+      const img = wrapper.get('.resolution-photo')
+      await img.trigger('error')
+
+      expect(wrapper.emitted('photo-error')).toBeTruthy()
+      expect(wrapper.emitted('photo-error')[0][0]).toMatchObject({
+        variant: 'resolution',
+        photoUrl: 'https://storage.local/expired-link.jpg',
+      })
+      expect(wrapper.text()).toContain('Photo link expired. Refresh the page.')
+    })
   })
 })

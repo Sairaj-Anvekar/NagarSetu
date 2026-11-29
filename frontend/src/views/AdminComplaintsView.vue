@@ -422,7 +422,11 @@ onMounted(() => {
           </template>
 
           <template #cell-assigned_worker="{ row }">
-            <WorkerCell :worker="row.assigned_worker" />
+            <WorkerCell
+              :worker="row.assigned_worker"
+              :status="row.status"
+              :resolver="row.resolution?.worker"
+            />
           </template>
         </DataTable>
 
