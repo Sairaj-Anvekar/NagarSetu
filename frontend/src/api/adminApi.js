@@ -224,6 +224,86 @@ export async function fetchAdminComplaints({
 }
 
 /**
+ * Normalizes a raw complaint list item into a predictable shape.
+ * Preserves resolved_at and, if resolution.worker is provided, passes it through.
+ *
+ * @param {unknown} raw
+ * @returns {object}
+ */
+export function normalizeAdminComplaintListItem(raw) {
+  if (!raw || typeof raw !== 'object') {
+    return {
+      id: '',
+      tracking_code: '',
+      category: '',
+      status: '',
+      priority: '',
+      zone: null,
+      assigned_worker: null,
+      description: '',
+      sla_deadline: '',
+      is_overdue: false,
+      created_at: '',
+      resolved_at: null,
+    }
+  }
+
+  const zone =
+    raw.zone && typeof raw.zone === 'object'
+      ? {
+          id: raw.zone.id !== undefined && raw.zone.id !== null ? String(raw.zone.id) : '',
+          name: typeof raw.zone.name === 'string' ? raw.zone.name : '',
+        }
+      : null
+
+  const assignedWorker =
+    raw.assigned_worker && typeof raw.assigned_worker === 'object'
+      ? {
+          id:
+            raw.assigned_worker.id !== undefined && raw.assigned_worker.id !== null
+              ? String(raw.assigned_worker.id)
+              : '',
+          name: typeof raw.assigned_worker.name === 'string' ? raw.assigned_worker.name : '',
+        }
+      : null
+
+  const item = {
+    id: raw.id !== undefined && raw.id !== null ? String(raw.id) : '',
+    tracking_code: typeof raw.tracking_code === 'string' ? raw.tracking_code : '',
+    category: typeof raw.category === 'string' ? raw.category : '',
+    status: typeof raw.status === 'string' ? raw.status : '',
+    priority: typeof raw.priority === 'string' ? raw.priority : '',
+    zone,
+    assigned_worker: assignedWorker,
+    description: typeof raw.description === 'string' ? raw.description : '',
+    sla_deadline: typeof raw.sla_deadline === 'string' ? raw.sla_deadline : '',
+    is_overdue: Boolean(raw.is_overdue),
+    created_at: typeof raw.created_at === 'string' ? raw.created_at : '',
+    resolved_at: typeof raw.resolved_at === 'string' ? raw.resolved_at : null,
+  }
+
+  if (
+    raw.resolution &&
+    typeof raw.resolution === 'object' &&
+    raw.resolution.worker &&
+    typeof raw.resolution.worker === 'object'
+  ) {
+    item.resolution = {
+      worker: {
+        id:
+          raw.resolution.worker.id !== undefined && raw.resolution.worker.id !== null
+            ? String(raw.resolution.worker.id)
+            : '',
+        name:
+          typeof raw.resolution.worker.name === 'string' ? raw.resolution.worker.name : '',
+      },
+    }
+  }
+
+  return item
+}
+
+/**
  * Normalizes raw complaint detail data from the server into a predictable shape
  * with safe defaults for missing objects, lists, and numbers.
  *

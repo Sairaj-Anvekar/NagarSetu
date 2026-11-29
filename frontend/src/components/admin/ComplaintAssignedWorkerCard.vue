@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { getInitials } from '../../utils/initials'
 import { getWorkerDeadlinePill } from '../../utils/complaintTimeline'
 import { labelOf } from '../../utils/labelOf'
+import { formatDateTime } from '../../utils/formatDate'
 
 const props = defineProps({
   complaint: {
@@ -26,6 +27,21 @@ const workerName = computed(() => {
   }
   return ''
 })
+
+const resolutionWorker = computed(() => {
+  const w = props.complaint?.resolution?.worker
+  if (w && typeof w === 'object' && typeof w.name === 'string' && w.name.trim()) {
+    return w.name.trim()
+  }
+  return ''
+})
+
+const completedTime = computed(() => {
+  const ts = props.complaint?.resolution?.completed_at || props.complaint?.resolved_at
+  return ts ? formatDateTime(ts) : ''
+})
+
+const isCompleted = computed(() => props.complaint?.status === 'Completed')
 
 const initials = computed(() => {
   return workerName.value ? getInitials(workerName.value) : ''
@@ -79,6 +95,35 @@ const deferredCountText = computed(() => {
             {{ deadlinePill.label }}
           </span>
         </div>
+      </div>
+
+      <!-- Completed with Resolver State -->
+      <div v-else-if="resolutionWorker" class="ns-completed-resolver-state">
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+          <span class="text-secondary small fw-semibold">Assigned worker</span>
+          <span class="badge bg-light text-secondary border">
+            Completed
+          </span>
+        </div>
+        <p class="ns-completed-by mb-1 fw-semibold text-dark">
+          Completed by {{ resolutionWorker }}
+        </p>
+        <p v-if="completedTime" class="ns-completed-time text-secondary small mb-0">
+          {{ completedTime }}
+        </p>
+      </div>
+
+      <!-- Completed without Resolver State -->
+      <div v-else-if="isCompleted" class="ns-completed-fallback-state">
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+          <span class="text-secondary small fw-semibold">Assigned worker</span>
+          <span class="badge bg-light text-secondary border">
+            Completed
+          </span>
+        </div>
+        <p class="text-secondary small mb-0">
+          Completed
+        </p>
       </div>
 
       <!-- Unassigned State -->

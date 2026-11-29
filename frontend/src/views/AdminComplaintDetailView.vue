@@ -23,6 +23,9 @@ const isNotFound = ref(false)
 const isForbidden = ref(false)
 const error = ref('')
 
+const hasRefetchedPhoto = ref(false)
+const isRefetchingPhoto = ref(false)
+
 let requestId = 0
 let isMounted = false
 
@@ -78,6 +81,36 @@ async function loadComplaint() {
   }
 }
 
+async function handlePhotoError() {
+  if (hasRefetchedPhoto.value || isRefetchingPhoto.value) {
+    return
+  }
+
+  const complaintId = route.params.id
+  if (!complaintId) return
+
+  hasRefetchedPhoto.value = true
+  isRefetchingPhoto.value = true
+
+  try {
+    const data = await fetchAdminComplaint(String(complaintId))
+    if (!isMounted || !data || typeof data !== 'object') return
+
+    if (data.id === complaint.value?.id) {
+      if (data.image_url) {
+        complaint.value.image_url = data.image_url
+      }
+      if (data.resolution?.photo_url && complaint.value.resolution) {
+        complaint.value.resolution.photo_url = data.resolution.photo_url
+      }
+    }
+  } catch {
+    // Silent fail; ComplaintPhotoCard keeps its fallback message
+  } finally {
+    isRefetchingPhoto.value = false
+  }
+}
+
 onMounted(() => {
   isMounted = true
   loadComplaint()
@@ -90,6 +123,7 @@ onBeforeUnmount(() => {
 watch(
   () => route.params.id,
   () => {
+    hasRefetchedPhoto.value = false
     loadComplaint()
   },
 )
@@ -187,15 +221,18 @@ watch(
             variant="citizen"
             :photo-url="complaint.image_url"
             title="Photo from citizen"
+            @photo-error="handlePhotoError"
           />
 
-          <!-- Resolution Photo Card -->
+          <!-- Resolution Photo Card (hidden when Completed with null resolution) -->
           <ComplaintPhotoCard
+            v-if="complaint.status !== 'Completed' || complaint.resolution"
             variant="resolution"
             :is-completed="complaint.status === 'Completed'"
             :photo-url="complaint.resolution?.photo_url || null"
             :resolution="complaint.resolution"
             title="Resolution"
+            @photo-error="handlePhotoError"
           />
         </div>
 

@@ -392,6 +392,72 @@ describe('AdminComplaintDetailView — Resolution section', () => {
     expect(wrapper.text()).toContain('Debris and garbage cleared from street corner.')
     expect(wrapper.find('img[alt="Resolution photo"]').exists()).toBe(false)
   })
+
+  it('hides the entire resolution card when resolution is null', async () => {
+    fetchAdminComplaint.mockResolvedValueOnce({
+      ...completedComplaint,
+      resolution: null,
+    })
+    const { wrapper } = await mountView('comp-uuid-3')
+    await flushPromises()
+
+    const cards = wrapper.findAllComponents({ name: 'ComplaintPhotoCard' })
+    const resolutionCards = cards.filter((c) => c.props('variant') === 'resolution')
+    expect(resolutionCards).toHaveLength(0)
+    expect(wrapper.text()).not.toContain('Resolution note')
+  })
+
+  it('triggers exactly one silent refetch when photo fails without showing page loading state', async () => {
+    const expiredComplaint = {
+      ...completedComplaint,
+      resolution: {
+        ...completedComplaint.resolution,
+        photo_url: 'https://storage.local/expired-signed-link.jpg',
+      },
+    }
+    const freshComplaint = {
+      ...completedComplaint,
+      resolution: {
+        ...completedComplaint.resolution,
+        photo_url: 'https://storage.local/fresh-signed-link.jpg',
+      },
+    }
+
+    fetchAdminComplaint
+      .mockResolvedValueOnce(expiredComplaint)
+      .mockResolvedValueOnce(freshComplaint)
+
+    const { wrapper } = await mountView('comp-uuid-3')
+    await flushPromises()
+
+    expect(fetchAdminComplaint).toHaveBeenCalledTimes(1)
+    expect(wrapper.find('.spinner-border').exists()).toBe(false)
+
+    const resolutionCard = wrapper
+      .findAllComponents({ name: 'ComplaintPhotoCard' })
+      .find((c) => c.props('variant') === 'resolution')
+    expect(resolutionCard.exists()).toBe(true)
+
+    await resolutionCard.vm.$emit('photo-error', {
+      variant: 'resolution',
+      photoUrl: 'https://storage.local/expired-signed-link.jpg',
+    })
+    await flushPromises()
+
+    expect(fetchAdminComplaint).toHaveBeenCalledTimes(2)
+    expect(wrapper.find('.spinner-border').exists()).toBe(false)
+    expect(wrapper.vm.complaint.resolution.photo_url).toBe(
+      'https://storage.local/fresh-signed-link.jpg',
+    )
+
+    await resolutionCard.vm.$emit('photo-error', {
+      variant: 'resolution',
+      photoUrl: 'https://storage.local/fresh-signed-link.jpg',
+    })
+    await flushPromises()
+
+    expect(fetchAdminComplaint).toHaveBeenCalledTimes(2)
+  })
 })
 
 describe('AdminComplaintDetailView — Page Shell and Header Layout', () => {

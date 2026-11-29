@@ -8,6 +8,7 @@ import {
   fetchStats,
   fetchTrends,
   normalizeAdminComplaint,
+  normalizeAdminComplaintListItem,
   normalizeHotspotItem,
   normalizeStats,
 } from '../adminApi'
@@ -475,6 +476,93 @@ describe('normalizeAdminComplaint', () => {
     expect(result.resolution).toBeNull()
     expect(result.zone).toBeNull()
     expect(result.assigned_worker).toBeNull()
+  })
+
+  it('keeps resolution null-safe when resolution is an empty object or has partial worker fields', () => {
+    const raw = {
+      id: 'c-303',
+      resolution: {
+        note: 'Fixed gate',
+        photo_url: null,
+        completed_at: '2026-11-20T12:00:00Z',
+        worker: null,
+      },
+    }
+    const result = normalizeAdminComplaint(raw)
+    expect(result.resolution).toEqual({
+      note: 'Fixed gate',
+      photo_url: null,
+      completed_at: '2026-11-20T12:00:00Z',
+      worker: { id: '', name: '' },
+    })
+  })
+})
+
+describe('normalizeAdminComplaintListItem', () => {
+  it('normalizes a full complaint list item with resolved_at and resolution.worker when present', () => {
+    const raw = {
+      id: 'item-1',
+      tracking_code: 'SAN-20261120-001',
+      category: 'Garbage Dump',
+      status: 'Completed',
+      priority: 'high',
+      zone: { id: 1, name: 'Zone A' },
+      assigned_worker: null,
+      description: 'Cleared overflow',
+      sla_deadline: '2026-11-20T18:00:00Z',
+      is_overdue: false,
+      created_at: '2026-11-20T10:00:00Z',
+      resolved_at: '2026-11-20T15:30:00Z',
+      resolution: {
+        worker: { id: 101, name: 'Ravi Patil' },
+      },
+    }
+
+    const result = normalizeAdminComplaintListItem(raw)
+    expect(result).toEqual({
+      id: 'item-1',
+      tracking_code: 'SAN-20261120-001',
+      category: 'Garbage Dump',
+      status: 'Completed',
+      priority: 'high',
+      zone: { id: '1', name: 'Zone A' },
+      assigned_worker: null,
+      description: 'Cleared overflow',
+      sla_deadline: '2026-11-20T18:00:00Z',
+      is_overdue: false,
+      created_at: '2026-11-20T10:00:00Z',
+      resolved_at: '2026-11-20T15:30:00Z',
+      resolution: {
+        worker: { id: '101', name: 'Ravi Patil' },
+      },
+    })
+  })
+
+  it('safely handles missing fields and does not require resolution or resolution.worker', () => {
+    expect(normalizeAdminComplaintListItem(null)).toEqual({
+      id: '',
+      tracking_code: '',
+      category: '',
+      status: '',
+      priority: '',
+      zone: null,
+      assigned_worker: null,
+      description: '',
+      sla_deadline: '',
+      is_overdue: false,
+      created_at: '',
+      resolved_at: null,
+    })
+
+    const completedWithoutResolution = {
+      id: 'item-2',
+      tracking_code: 'SAN-20261120-002',
+      status: 'Completed',
+      resolved_at: '2026-11-20T16:00:00Z',
+    }
+    const result = normalizeAdminComplaintListItem(completedWithoutResolution)
+    expect(result.resolved_at).toBe('2026-11-20T16:00:00Z')
+    expect(result.resolution).toBeUndefined()
   })
 })
 

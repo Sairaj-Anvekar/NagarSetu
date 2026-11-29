@@ -94,4 +94,44 @@ describe('ComplaintAssignedWorkerCard', () => {
     expect(wrapper.text()).not.toContain('[object Object]')
     expect(wrapper.text()).not.toContain('{')
   })
+
+  it('renders "Completed by <worker name>" and completed_at date/time when resolution.worker exists', () => {
+    const completedWithResolution = {
+      ...baseComplaint,
+      status: 'Completed',
+      assigned_worker: null,
+      resolution: {
+        note: 'Pothole patched and cured.',
+        completed_at: '2026-11-14T17:30:00Z',
+        worker: { id: 'w2', name: 'Anita Sharma' },
+      },
+    }
+
+    const wrapper = mount(ComplaintAssignedWorkerCard, {
+      props: { complaint: completedWithResolution },
+    })
+
+    expect(wrapper.text()).toContain('Completed by Anita Sharma')
+    expect(wrapper.text()).toContain('14 Nov')
+    expect(wrapper.text()).not.toContain('Unassigned')
+    expect(wrapper.find('.worker-unassigned-pill').exists()).toBe(false)
+  })
+
+  it('renders plain "Completed" when status is Completed without resolution', () => {
+    const completedWithoutResolution = {
+      ...baseComplaint,
+      status: 'Completed',
+      assigned_worker: null,
+      resolution: null,
+    }
+
+    const wrapper = mount(ComplaintAssignedWorkerCard, {
+      props: { complaint: completedWithoutResolution },
+    })
+
+    expect(wrapper.text()).toContain('Completed')
+    expect(wrapper.text()).not.toContain('Completed by')
+    expect(wrapper.text()).not.toContain('Unassigned')
+    expect(wrapper.find('.worker-unassigned-pill').exists()).toBe(false)
+  })
 })
