@@ -63,6 +63,7 @@ class AdminComplaintItem(BaseModel):
     is_overdue: bool
     created_at: datetime
     resolved_at: datetime | None = None
+    resolved_by: RefOut | None = None
 
 
 class LogEntry(BaseModel):

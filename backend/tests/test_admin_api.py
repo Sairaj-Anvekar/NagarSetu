@@ -311,6 +311,10 @@ def test_admin_complaints_list_and_filters(
     body = res.json()
     assert set(body.keys()) == {"items", "total", "page", "page_size"}
     assert body["total"] == 1
+    assert len(body["items"]) == 1
+    assert len(body["items"][0].keys()) == 13
+    assert "resolved_by" in body["items"][0]
+    assert body["items"][0]["resolved_by"] is None
     assert_no_forbidden_keys(body)
 
 
@@ -522,3 +526,325 @@ def test_admin_triage_review_patch(
             "/api/v1/admin/triage/1", json={"category": "Solid Waste & Garbage"}
         )
     assert fake_session.rollback_count == 3
+
+
+def test_admin_complaint_item_schema_13_keys() -> None:
+    expected_keys = {
+        "id",
+        "tracking_code",
+        "category",
+        "status",
+        "priority",
+        "zone",
+        "assigned_worker",
+        "description",
+        "sla_deadline",
+        "is_overdue",
+        "created_at",
+        "resolved_at",
+        "resolved_by",
+    }
+    assert set(AdminComplaintItem.model_fields.keys()) == expected_keys
+    assert len(AdminComplaintItem.model_fields) == 13
+
+    item = AdminComplaintItem(
+        id="c1",
+        tracking_code="TRK-1",
+        category="Solid Waste & Garbage",
+        status="Submitted",
+        priority="low",
+        sla_deadline=datetime.now(UTC),
+        is_overdue=False,
+        created_at=datetime.now(UTC),
+    )
+    assert item.resolved_by is None
+
+
+def test_admin_complaints_list_resolved_by_contract(
+    client: TestClient,
+    fake_admin: SimpleNamespace,
+    fake_session: FakeSession,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    app.dependency_overrides[get_current_admin] = lambda: fake_admin
+    app.dependency_overrides[get_db] = lambda: fake_session
+
+    now = datetime.now(UTC)
+    completed_item = AdminComplaintItem(
+        id=str(uuid.uuid4()),
+        tracking_code="NAGAR-COMPLETED-1",
+        category="Solid Waste & Garbage",
+        status="Completed",
+        priority="high",
+        zone=RefOut(id="1", name="Zone A"),
+        assigned_worker=None,
+        description="Cleaned up garbage",
+        sla_deadline=now,
+        is_overdue=False,
+        created_at=now,
+        resolved_at=now,
+        resolved_by=RefOut(id="2", name="Ramesh"),
+    )
+    submitted_item = AdminComplaintItem(
+        id=str(uuid.uuid4()),
+        tracking_code="NAGAR-SUBMITTED-1",
+        category="Solid Waste & Garbage",
+        status="Submitted",
+        priority="medium",
+        zone=RefOut(id="1", name="Zone A"),
+        assigned_worker=None,
+        description="Pothole reported",
+        sla_deadline=now,
+        is_overdue=False,
+        created_at=now,
+        resolved_at=None,
+        resolved_by=None,
+    )
+    in_progress_item = AdminComplaintItem(
+        id=str(uuid.uuid4()),
+        tracking_code="NAGAR-INPROGRESS-1",
+        category="Solid Waste & Garbage",
+        status="In-Progress",
+        priority="low",
+        zone=RefOut(id="2", name="Zone B"),
+        assigned_worker=RefOut(id="3", name="Suresh"),
+        description="Work underway",
+        sla_deadline=now,
+        is_overdue=False,
+        created_at=now,
+        resolved_at=None,
+        resolved_by=None,
+    )
+
+    def fake_list(
+        db: Any,
+        department_id: int,
+        filters: Any,
+        page: int = 1,
+        page_size: int = 20,
+    ) -> tuple[list[AdminComplaintItem], int]:
+        return [completed_item, submitted_item, in_progress_item], 3
+
+    monkeypatch.setattr(admin_complaint_service, "list_complaints", fake_list)
+
+    res = client.get("/api/v1/admin/complaints")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["total"] == 3
+    items = body["items"]
+    assert len(items) == 3
+
+    expected_keys = {
+        "id",
+        "tracking_code",
+        "category",
+        "status",
+        "priority",
+        "zone",
+        "assigned_worker",
+        "description",
+        "sla_deadline",
+        "is_overdue",
+        "created_at",
+        "resolved_at",
+        "resolved_by",
+    }
+    for it in items:
+        assert set(it.keys()) == expected_keys
+        assert len(it.keys()) == 13
+
+    assert items[0]["status"] == "Completed"
+    assert items[0]["resolved_by"] == {"id": "2", "name": "Ramesh"}
+
+    assert items[1]["status"] == "Submitted"
+    assert items[1]["resolved_by"] is None
+
+    assert items[2]["status"] == "In-Progress"
+    assert items[2]["resolved_by"] is None
+
+
+def test_admin_complaint_detail_and_list_resolver_parity(
+    client: TestClient,
+    fake_admin: SimpleNamespace,
+    fake_session: FakeSession,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    app.dependency_overrides[get_current_admin] = lambda: fake_admin
+    app.dependency_overrides[get_db] = lambda: fake_session
+
+    cid = str(uuid.uuid4())
+    resolver = RefOut(id="2", name="Ramesh")
+    now = datetime.now(UTC)
+
+    detail_obj = AdminComplaintDetail(
+        id=cid,
+        tracking_code="NAGAR-100",
+        category="Solid Waste & Garbage",
+        status="Completed",
+        priority="medium",
+        zone=RefOut(id="1", name="Zone A"),
+        assigned_worker=None,
+        description="Clear dump",
+        sla_deadline=now,
+        is_overdue=False,
+        created_at=now,
+        resolved_at=now,
+        image_url=None,
+        latitude=17.67,
+        longitude=75.86,
+        carry_forward_count=0,
+        logs=[],
+        resolution=ResolutionOut(
+            note="Cleaned",
+            photo_url=None,
+            completed_at=now,
+            worker=resolver,
+        ),
+    )
+
+    list_item = AdminComplaintItem(
+        id=cid,
+        tracking_code="NAGAR-100",
+        category="Solid Waste & Garbage",
+        status="Completed",
+        priority="medium",
+        zone=RefOut(id="1", name="Zone A"),
+        assigned_worker=None,
+        description="Clear dump",
+        sla_deadline=now,
+        is_overdue=False,
+        created_at=now,
+        resolved_at=now,
+        resolved_by=resolver,
+    )
+
+    monkeypatch.setattr(
+        admin_complaint_service, "get_complaint_detail", lambda *a, **k: detail_obj
+    )
+    monkeypatch.setattr(
+        admin_complaint_service, "list_complaints", lambda *a, **k: ([list_item], 1)
+    )
+
+    detail_res = client.get(f"/api/v1/admin/complaints/{cid}")
+    assert detail_res.status_code == 200
+    detail_data = detail_res.json()
+
+    list_res = client.get("/api/v1/admin/complaints")
+    assert list_res.status_code == 200
+    list_data = list_res.json()
+
+    assert list_data["items"][0]["resolved_by"] == detail_data["resolution"]["worker"]
+    assert list_data["items"][0]["resolved_by"] == {"id": "2", "name": "Ramesh"}
+
+
+def test_list_complaints_outer_join_service_mapping() -> None:
+    from app.schemas.admin import ComplaintFilters
+
+    now = datetime(2026, 11, 29, 12, 0, tzinfo=UTC)
+
+    c1 = SimpleNamespace(
+        id=uuid.uuid4(),
+        tracking_code="NAGAR-1",
+        category="Solid Waste & Garbage",
+        status="Completed",
+        priority="high",
+        zone_id=1,
+        description="Bin cleared",
+        sla_deadline=now,
+        created_at=now,
+        resolved_at=now,
+    )
+    z1 = SimpleNamespace(id=1, name="Zone A")
+    res1 = SimpleNamespace(
+        worker_id=10, note="Done", photo_object_key="p1", completed_at=now
+    )
+    w_res1 = SimpleNamespace(id=10, name="Ramesh Resolver")
+
+    c2 = SimpleNamespace(
+        id=uuid.uuid4(),
+        tracking_code="NAGAR-2",
+        category="Solid Waste & Garbage",
+        status="Submitted",
+        priority="medium",
+        zone_id=1,
+        description="Bin overflowing",
+        sla_deadline=now,
+        created_at=now,
+        resolved_at=None,
+    )
+
+    c3 = SimpleNamespace(
+        id=uuid.uuid4(),
+        tracking_code="NAGAR-3",
+        category="Solid Waste & Garbage",
+        status="In-Progress",
+        priority="low",
+        zone_id=2,
+        description="Underway",
+        sla_deadline=now,
+        created_at=now,
+        resolved_at=None,
+    )
+    z3 = SimpleNamespace(id=2, name="Zone B")
+    w_assign3 = SimpleNamespace(id=20, name="Suresh Assigned")
+
+    c4 = SimpleNamespace(
+        id=uuid.uuid4(),
+        tracking_code="NAGAR-4",
+        category="Solid Waste & Garbage",
+        status="Completed",
+        priority="low",
+        zone_id=1,
+        description="Fixed by unknown",
+        sla_deadline=now,
+        created_at=now,
+        resolved_at=now,
+    )
+    res4 = SimpleNamespace(
+        worker_id=30, note="Done", photo_object_key="p4", completed_at=now
+    )
+
+    fake_rows = [
+        (c1, z1, None, res1, w_res1),
+        (c2, z1, None, None, None),
+        (c3, z3, w_assign3, None, None),
+        (c4, z1, None, res4, None),
+    ]
+
+    class MockExecuteResult:
+        def all(self) -> list[Any]:
+            return fake_rows
+
+    class MockDb:
+        def scalar(self, stmt: Any) -> int:
+            return len(fake_rows)
+
+        def execute(self, stmt: Any) -> MockExecuteResult:
+            return MockExecuteResult()
+
+    items, total = admin_complaint_service.list_complaints(
+        MockDb(), department_id=1, filters=ComplaintFilters(), now=now
+    )
+
+    assert total == 4
+    assert len(items) == 4
+
+    item_ids = [it.id for it in items]
+    assert len(item_ids) == len(set(item_ids))
+
+    assert items[0].status == "Completed"
+    assert items[0].resolved_by == RefOut(id="10", name="Ramesh Resolver")
+
+    assert items[1].status == "Submitted"
+    assert items[1].resolved_by is None
+
+    assert items[2].status == "In-Progress"
+    assert items[2].resolved_by is None
+    assert items[2].assigned_worker == RefOut(id="20", name="Suresh Assigned")
+
+    assert items[3].status == "Completed"
+    assert items[3].resolved_by == RefOut(id="30", name="Unknown")
+
+    for it in items:
+        assert len(it.model_dump()) == 13
+
