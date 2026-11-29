@@ -21,6 +21,11 @@ vi.mock('leaflet', () => {
     clearLayers: vi.fn().mockReturnThis(),
   }
 
+  const mockGeoJsonLayer = {
+    addTo: vi.fn().mockReturnThis(),
+    remove: vi.fn().mockReturnThis(),
+  }
+
   const mockCircleMarker = {
     bindPopup: vi.fn().mockReturnThis(),
     addTo: vi.fn().mockReturnThis(),
@@ -40,10 +45,27 @@ vi.mock('leaflet', () => {
       map: vi.fn(() => mockMap),
       tileLayer: vi.fn(() => mockTileLayer),
       layerGroup: vi.fn(() => mockLayerGroup),
+      geoJSON: vi.fn((geojson, options) => {
+        if (
+          options &&
+          typeof options.onEachFeature === 'function' &&
+          Array.isArray(geojson?.features)
+        ) {
+          geojson.features.forEach((feature) => {
+            const dummyLayer = {
+              bindTooltip: vi.fn().mockReturnThis(),
+              getCenter: vi.fn(),
+            }
+            options.onEachFeature(feature, dummyLayer)
+          })
+        }
+        return mockGeoJsonLayer
+      }),
       circleMarker: vi.fn(() => mockCircleMarker),
       marker: vi.fn(() => mockPinMarker),
       divIcon: vi.fn((opts) => opts),
       latLngBounds: vi.fn((coords) => ({ coords })),
+      latLng: vi.fn((lat, lng) => ({ lat, lng })),
     },
   }
 })
@@ -243,5 +265,66 @@ describe('HotspotMap - Numbered pins, selection, and interactions', () => {
       expect.any(Number),
       expect.any(Object),
     )
+  })
+})
+
+describe('HotspotMap - Zone boundaries GeoJSON layer', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('creates the zone layer from ZONES_GEOJSON with 4 features and interactive: false', () => {
+    mount(HotspotMap, {
+      props: { hotspots: [] },
+    })
+
+    expect(L.geoJSON).toHaveBeenCalledTimes(1)
+    const [geojsonArg, optionsArg] = L.geoJSON.mock.calls[0]
+    expect(geojsonArg).toBeDefined()
+    expect(geojsonArg.features).toHaveLength(4)
+    expect(optionsArg.interactive).toBe(false)
+  })
+
+  it('adds the zone layer to the map once on mount and configures dashed styling and tooltip', () => {
+    mount(HotspotMap, {
+      props: { hotspots: [] },
+    })
+
+    const geoJsonLayerInstance = L.geoJSON.mock.results[0].value
+    const mapInstance = L.map.mock.results[0].value
+    expect(geoJsonLayerInstance.addTo).toHaveBeenCalledWith(mapInstance)
+
+    const [, options] = L.geoJSON.mock.calls[0]
+    expect(typeof options.style).toBe('function')
+    const styleObj = options.style()
+    expect(styleObj.color).toBe('#0B7285')
+    expect(styleObj.dashArray).toBe('6 6')
+    expect(styleObj.weight).toBe(2)
+    expect(styleObj.fillOpacity).toBeCloseTo(0.04)
+    expect(styleObj.interactive).toBe(false)
+  })
+
+  it('renders zone outlines even when the map has no hotspots', () => {
+    mount(HotspotMap, {
+      props: { hotspots: [] },
+    })
+
+    expect(L.geoJSON).toHaveBeenCalledTimes(1)
+    const geoJsonLayerInstance = L.geoJSON.mock.results[0].value
+    const mapInstance = L.map.mock.results[0].value
+    expect(geoJsonLayerInstance.addTo).toHaveBeenCalledWith(mapInstance)
+  })
+
+  it('cleans up the zone layer when the component is unmounted', () => {
+    const wrapper = mount(HotspotMap, {
+      props: { hotspots: [] },
+    })
+
+    const geoJsonLayerInstance = L.geoJSON.mock.results[0].value
+    expect(geoJsonLayerInstance.remove).not.toHaveBeenCalled()
+
+    wrapper.unmount()
+
+    expect(geoJsonLayerInstance.remove).toHaveBeenCalledTimes(1)
   })
 })
