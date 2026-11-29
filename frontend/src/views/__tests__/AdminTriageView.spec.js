@@ -300,7 +300,7 @@ describe('AdminTriageView', () => {
       'Nothing to review. Every complaint was classified with high confidence.',
     )
     expect(wrapper.get('[data-test="review-placeholder"]').text()).toContain(
-      'Select a case from the list to review.',
+      'No cases waiting for review.',
     )
   })
 
