@@ -5,7 +5,7 @@ import http from './http'
  * Normalizes a raw worker record from the API into a safe, consistent format.
  *
  * @param {unknown} raw
- * @returns {{ id: string, name: string, phone: string, department: string, zone: string, is_active: boolean }}
+ * @returns {{ id: string, name: string, phone: string, department: string, zone: string, is_active: boolean, active_tasks?: number }}
  */
 export function normalizeWorker(raw) {
   if (!raw || typeof raw !== 'object') {
@@ -33,7 +33,7 @@ export function normalizeWorker(raw) {
     zone = raw.zone.name
   }
 
-  return {
+  const normalized = {
     id: raw.id !== undefined && raw.id !== null ? String(raw.id) : '',
     name: typeof raw.name === 'string' ? raw.name : '',
     phone: typeof raw.phone === 'string' ? raw.phone : '',
@@ -41,6 +41,18 @@ export function normalizeWorker(raw) {
     zone,
     is_active: Boolean(raw.is_active),
   }
+
+  if (
+    typeof raw.active_tasks === 'number' &&
+    Number.isInteger(raw.active_tasks) &&
+    raw.active_tasks >= 0
+  ) {
+    normalized.active_tasks = raw.active_tasks
+  } else if (typeof raw.active_tasks === 'string' && /^\s*\d+\s*$/.test(raw.active_tasks)) {
+    normalized.active_tasks = Number.parseInt(raw.active_tasks.trim(), 10)
+  }
+
+  return normalized
 }
 
 /**
