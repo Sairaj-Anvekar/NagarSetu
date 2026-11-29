@@ -3,6 +3,7 @@ import { onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { buildHotspotPopupHtml, rankHotspots } from '../../utils/hotspotRanking'
+import { ZONES_GEOJSON } from '../../constants/zonesGeoJson'
 
 const props = defineProps({
   hotspots: {
@@ -20,11 +21,33 @@ const emit = defineEmits(['select'])
 const mapContainer = ref(null)
 const mapInstance = shallowRef(null)
 const markersLayer = shallowRef(null)
+const zonesLayer = shallowRef(null)
 const markersById = new Map()
 let resizeObserver = null
 
 const DEFAULT_CENTER = [17.68, 75.88]
 const DEFAULT_ZOOM = 13
+
+function getZoneNorthWestPoint(feature) {
+  const coords = feature?.geometry?.coordinates?.[0]
+  if (!Array.isArray(coords) || coords.length === 0) {
+    return DEFAULT_CENTER
+  }
+  let minLng = Infinity
+  let maxLat = -Infinity
+  for (const [lng, lat] of coords) {
+    if (lng < minLng) {
+      minLng = lng
+    }
+    if (lat > maxLat) {
+      maxLat = lat
+    }
+  }
+  // Offset slightly in from the top-left (North-West) corner inside the zone
+  const LAT_INSET = 0.003
+  const LNG_INSET = 0.003
+  return [maxLat - LAT_INSET, minLng + LNG_INSET]
+}
 
 function calculateRadius(count) {
   const numericCount = typeof count === 'number' && !Number.isNaN(count) && count > 0 ? count : 0
@@ -177,6 +200,35 @@ onMounted(() => {
     maxZoom: 19,
   }).addTo(map)
 
+  if (typeof L.geoJSON === 'function') {
+    zonesLayer.value = L.geoJSON(ZONES_GEOJSON, {
+      interactive: false,
+      style: () => ({
+        color: '#0B7285',
+        weight: 2,
+        dashArray: '6 6',
+        fillColor: '#0B7285',
+        fillOpacity: 0.04,
+        interactive: false,
+      }),
+      onEachFeature(feature, layer) {
+        if (layer && typeof layer.bindTooltip === 'function') {
+          const nwCoord = getZoneNorthWestPoint(feature)
+          if (typeof layer.getCenter === 'function') {
+            layer.getCenter = () =>
+              typeof L.latLng === 'function' ? L.latLng(nwCoord[0], nwCoord[1]) : nwCoord
+          }
+          layer.bindTooltip(feature.properties?.name || '', {
+            permanent: true,
+            direction: 'right',
+            className: 'ns-zone-tooltip',
+            interactive: false,
+          })
+        }
+      },
+    }).addTo(map)
+  }
+
   const layerGroup = L.layerGroup().addTo(map)
   markersLayer.value = layerGroup
   mapInstance.value = map
@@ -197,6 +249,12 @@ onUnmounted(() => {
   if (resizeObserver) {
     resizeObserver.disconnect()
     resizeObserver = null
+  }
+  if (zonesLayer.value) {
+    if (typeof zonesLayer.value.remove === 'function') {
+      zonesLayer.value.remove()
+    }
+    zonesLayer.value = null
   }
   if (mapInstance.value) {
     mapInstance.value.remove()
@@ -356,6 +414,24 @@ onUnmounted(() => {
     0 0 0 4px rgba(45, 212, 191, 0.4),
     0 4px 14px rgba(14, 34, 51, 0.5) !important;
   z-index: 1000;
+}
+
+:deep(.ns-zone-tooltip) {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  font-family: var(--ns-font-display, 'Sora', sans-serif);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #0B7285;
+  letter-spacing: 0.02em;
+  pointer-events: none !important;
+  user-select: none;
+}
+
+:deep(.ns-zone-tooltip::before) {
+  display: none !important;
 }
 
 @media (max-width: 991.98px) {

@@ -738,6 +738,25 @@ fieldset:disabled .btn-primary {
   border-radius: var(--ns-radius-sm);
 }
 
+/* Zone boundary label tooltip on Admin Hotspot Map */
+.ns-zone-tooltip {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  font-family: var(--ns-font-display, 'Sora', sans-serif);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--ns-hotspot-teal-primary, #0B7285);
+  letter-spacing: 0.02em;
+  pointer-events: none !important;
+  user-select: none;
+}
+
+.ns-zone-tooltip::before {
+  display: none !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   :root {
     --ns-duration-fast: 0s;
