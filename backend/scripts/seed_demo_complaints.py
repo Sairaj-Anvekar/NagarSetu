@@ -11,6 +11,7 @@ from sqlalchemy import delete, select, update
 
 from app.db.session import SessionLocal, get_engine
 from app.models import (
+    Admin,
     Citizen,
     Complaint,
     ComplaintAssignment,
@@ -76,6 +77,10 @@ class ComplaintSpec:
     source: str = "image"
     confidence: float = 0.90
     deadline_override_hours_ago: int | None = None
+    triage_status: str | None = None
+    triage_predicted_category: str | None = None
+    triage_final_category: str | None = None
+    triage_reviewed_hours_ago: int | None = None
 
 
 DATASET: list[ComplaintSpec] = [
@@ -102,13 +107,16 @@ DATASET: list[ComplaintSpec] = [
         status="Submitted",
         worker_phone="+919000000001",
         description="Overflowing municipal bin near crossroad",
+        source="image",
+        confidence=0.45,
+        triage_status="pending",
     ),
     ComplaintSpec(
         code="S03",
         category="Waterlogging & Drainage",
         zone_name="Zone A",
-        lat=17.6755,
-        lon=75.8660,
+        lat=17.6860,
+        lon=75.8900,
         age_hours=14,
         status="In-Progress",
         worker_phone="+919000000001",
@@ -148,6 +156,12 @@ DATASET: list[ComplaintSpec] = [
         worker_phone="+919000000007",
         priority_override="low",
         description="Scattered dry leaf litter along pedestrian pathway",
+        source="image",
+        confidence=0.55,
+        triage_status="reviewed",
+        triage_predicted_category="Solid Waste & Garbage",
+        triage_final_category="Solid Waste & Garbage",
+        triage_reviewed_hours_ago=5,
     ),
     ComplaintSpec(
         code="S07",
@@ -196,6 +210,9 @@ DATASET: list[ComplaintSpec] = [
         worker_phone="+919000000003",
         priority_override="low",
         description="Discarded cardboard boxes behind shopping arcade",
+        source="text",
+        confidence=0.52,
+        triage_status="pending",
     ),
     ComplaintSpec(
         code="S11",
@@ -242,6 +259,9 @@ DATASET: list[ComplaintSpec] = [
         status="Submitted",
         worker_phone="+919000000004",
         description="Open drain choked with silt and debris",
+        source="text",
+        confidence=0.38,
+        triage_status="pending",
     ),
     ComplaintSpec(
         code="S15",
@@ -276,6 +296,12 @@ DATASET: list[ComplaintSpec] = [
         status="Submitted",
         worker_phone=None,
         description="Construction waste and garbage dumped by roadside",
+        source="text",
+        confidence=0.42,
+        triage_status="reviewed",
+        triage_predicted_category="Waterlogging & Drainage",
+        triage_final_category="Solid Waste & Garbage",
+        triage_reviewed_hours_ago=18,
     ),
     ComplaintSpec(
         code="S18",
@@ -287,6 +313,9 @@ DATASET: list[ComplaintSpec] = [
         status="Submitted",
         worker_phone=None,
         description="Severe drain backup flooding the lane",
+        source="image",
+        confidence=0.48,
+        triage_status="pending",
     ),
     ComplaintSpec(
         code="S19",
@@ -457,6 +486,19 @@ def check_dataset_consistency(db) -> None:
                 f"must be smaller than age_hours ({spec.age_hours})"
             )
 
+    pending_specs = [s for s in DATASET if s.triage_status == "pending"]
+    reviewed_specs = [s for s in DATASET if s.triage_status == "reviewed"]
+    assert (
+        len(pending_specs) == 4
+    ), f"Expected 4 pending triage specs, got {len(pending_specs)}"
+    assert (
+        len(reviewed_specs) == 2
+    ), f"Expected 2 reviewed triage specs, got {len(reviewed_specs)}"
+    for s in reviewed_specs:
+        assert s.triage_reviewed_hours_ago is not None
+        assert s.triage_reviewed_hours_ago < s.age_hours
+        assert s.triage_final_category is not None
+
 
 def seed_demo_complaints() -> None:
     app_env = os.environ.get("APP_ENV", "")
@@ -532,6 +574,9 @@ def seed_demo_complaints() -> None:
         db.flush()
 
         fixed_now = datetime.now(UTC)
+        admin = db.scalars(
+            select(Admin).where(Admin.username == "admin")
+        ).first()
 
         created_records: list[tuple[Complaint, ComplaintSpec, str]] = []
         res_idx = 0
@@ -638,6 +683,34 @@ def seed_demo_complaints() -> None:
                 assert (
                     real_assign is None
                 ), f"Expected real engine to return None for {spec.code}, got {real_assign}"
+
+            if spec.triage_status:
+                predicted_cat = spec.triage_predicted_category or spec.category
+                triage_entry = TriageQueue(
+                    complaint_id=c.id,
+                    predicted_category=predicted_cat,
+                    ai_confidence=spec.confidence,
+                    status=spec.triage_status,
+                )
+                triage_entry.created_at = created_time
+                if spec.triage_status == "reviewed":
+                    triage_entry.final_category = (
+                        spec.triage_final_category or spec.category
+                    )
+                    triage_entry.reviewed_by_admin_id = (
+                        admin.id if admin else None
+                    )
+                    reviewed_hours = (
+                        spec.triage_reviewed_hours_ago
+                        if spec.triage_reviewed_hours_ago is not None
+                        else 1
+                    )
+                    triage_entry.reviewed_at = fixed_now - timedelta(
+                        hours=reviewed_hours
+                    )
+                    triage_entry.updated_at = triage_entry.reviewed_at
+                db.add(triage_entry)
+                db.flush()
 
             db.flush()
             created_records.append((c, spec, worker_name))
@@ -749,6 +822,15 @@ def seed_demo_complaints() -> None:
             f"Zone C={zone_counts['Zone C']}, Zone D={zone_counts['Zone D']}"
         )
         print(f"Sanitation overdue count: {sanitation_overdue}")
+        triage_pending_count = sum(
+            1 for s in DATASET if s.triage_status == "pending"
+        )
+        triage_reviewed_count = sum(
+            1 for s in DATASET if s.triage_status == "reviewed"
+        )
+        print(
+            f"Triage counts: Pending={triage_pending_count}, Reviewed={triage_reviewed_count}"
+        )
         print(f"Total demo complaints: {len(results_output)}")
 
 
