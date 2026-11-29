@@ -612,6 +612,75 @@ describe('AdminWorkersView - Actions, Errors & Lifecycle', () => {
     expect(wrapper.findAll('tbody tr')).toHaveLength(8)
   })
 
+  it('renders unassigned complaints wording when unassigned_by_zone is present with count > 0 and no active worker', async () => {
+    const workers = getMockWorkers().map((w) =>
+      w.zone === 'Zone D' ? { ...w, is_active: false } : w,
+    )
+    fetchWorkers.mockResolvedValueOnce({
+      items: workers,
+      total: workers.length,
+    })
+    fetchStats.mockResolvedValueOnce({
+      unassigned_by_zone: [
+        { zone: 'Zone A', count: 0 },
+        { zone: 'Zone D', count: 3 },
+      ],
+    })
+
+    const wrapper = mount(AdminWorkersView)
+    await flushPromises()
+
+    const banner = wrapper.find('.ns-zone-gap-banner')
+    expect(banner.exists()).toBe(true)
+    expect(banner.text()).toContain(
+      'Zone D has no active Sanitation worker. 3 unassigned complaints in this zone.',
+    )
+  })
+
+  it('hides banner when unassigned_by_zone is present but all counts are 0', async () => {
+    const workers = getMockWorkers().map((w) =>
+      w.zone === 'Zone D' ? { ...w, is_active: false } : w,
+    )
+    fetchWorkers.mockResolvedValueOnce({
+      items: workers,
+      total: workers.length,
+    })
+    fetchStats.mockResolvedValueOnce({
+      unassigned_by_zone: [
+        { zone: 'Zone A', count: 0 },
+        { zone: 'Zone B', count: 0 },
+        { zone: 'Zone C', count: 0 },
+        { zone: 'Zone D', count: 0 },
+      ],
+    })
+
+    const wrapper = mount(AdminWorkersView)
+    await flushPromises()
+
+    expect(wrapper.find('.ns-zone-gap-banner').exists()).toBe(false)
+  })
+
+  it('hides banner when unassigned_by_zone has complaints only in a zone with an active worker', async () => {
+    // Ravi Patil is active in Zone A
+    fetchWorkers.mockResolvedValueOnce({
+      items: getMockWorkers(),
+      total: 8,
+    })
+    fetchStats.mockResolvedValueOnce({
+      unassigned_by_zone: [
+        { zone: 'Zone A', count: 5 },
+        { zone: 'Zone B', count: 0 },
+        { zone: 'Zone C', count: 0 },
+        { zone: 'Zone D', count: 0 },
+      ],
+    })
+
+    const wrapper = mount(AdminWorkersView)
+    await flushPromises()
+
+    expect(wrapper.find('.ns-zone-gap-banner').exists()).toBe(false)
+  })
+
   it('renders status tabs with counts and filters rows when clicked', async () => {
     fetchWorkers.mockResolvedValueOnce({
       items: getMockWorkers(),

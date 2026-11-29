@@ -140,5 +140,20 @@ describe('workerZones util', () => {
 
       expect(getPrimaryZoneGap(sampleWorkers, [])).toBeNull()
     })
+
+    it('formats unassigned descriptor when isUnassigned is true', () => {
+      const gaps = findZoneGaps(sampleWorkers, zoneStats, DEFAULT_ZONES, { isUnassigned: true })
+      expect(gaps[0].message).toBe(
+        'Zone D has no active Sanitation worker. 3 unassigned complaints in this zone.',
+      )
+
+      const singleStats = [{ zone: 'Zone D', count: 1 }]
+      const singleGap = getPrimaryZoneGap(sampleWorkers, singleStats, DEFAULT_ZONES, {
+        isUnassigned: true,
+      })
+      expect(singleGap.message).toBe(
+        'Zone D has no active Sanitation worker. 1 unassigned complaint in this zone.',
+      )
+    })
   })
 })

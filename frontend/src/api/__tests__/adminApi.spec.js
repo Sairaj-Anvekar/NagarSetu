@@ -563,6 +563,42 @@ describe('normalizeAdminComplaintListItem', () => {
     const result = normalizeAdminComplaintListItem(completedWithoutResolution)
     expect(result.resolved_at).toBe('2026-11-20T16:00:00Z')
     expect(result.resolution).toBeUndefined()
+    expect(result.resolved_by).toBeUndefined()
+  })
+
+  it('normalizes resolved_by when present with non-empty name and omits when absent or malformed', () => {
+    const withResolvedBy = {
+      id: 'item-3',
+      tracking_code: 'SAN-20261120-003',
+      status: 'Completed',
+      resolved_by: { id: 4, name: 'Sanitation Worker B1' },
+    }
+    const result1 = normalizeAdminComplaintListItem(withResolvedBy)
+    expect(result1.resolved_by).toEqual({
+      id: '4',
+      name: 'Sanitation Worker B1',
+    })
+
+    const withNullResolvedBy = {
+      id: 'item-4',
+      status: 'Completed',
+      resolved_by: null,
+    }
+    expect(normalizeAdminComplaintListItem(withNullResolvedBy).resolved_by).toBeUndefined()
+
+    const withMalformedResolvedBy = {
+      id: 'item-5',
+      status: 'Completed',
+      resolved_by: { id: 5, name: '   ' },
+    }
+    expect(normalizeAdminComplaintListItem(withMalformedResolvedBy).resolved_by).toBeUndefined()
+
+    const withNonObjectResolvedBy = {
+      id: 'item-6',
+      status: 'Completed',
+      resolved_by: 'Worker Name',
+    }
+    expect(normalizeAdminComplaintListItem(withNonObjectResolvedBy).resolved_by).toBeUndefined()
   })
 })
 

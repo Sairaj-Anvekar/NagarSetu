@@ -155,4 +155,26 @@ describe('HotspotList', () => {
     expect(items[1].classes()).toContain('hotspot-list__item--selected')
     expect(items[1].attributes('aria-pressed')).toBe('true')
   })
+
+  it('omits zone tag when zone is null and displays fallback labels as ordinary text', () => {
+    const hotspots = [
+      { id: 'spot-1', count: 7, label: 'Unnamed area', zone: null },
+      { id: 'spot-2', count: 3, label: 'Zone C area', zone: null },
+    ]
+
+    const wrapper = mount(HotspotList, {
+      props: { hotspots },
+    })
+
+    const items = wrapper.findAll('.hotspot-list__item')
+    expect(items[0].find('.hotspot-list__label').text()).toBe('Unnamed area')
+    expect(items[0].find('.hotspot-list__zone-tag').exists()).toBe(false)
+    expect(items[0].text()).not.toContain('null')
+    expect(items[0].text()).not.toContain('undefined')
+
+    expect(items[1].find('.hotspot-list__label').text()).toBe('Zone C area')
+    expect(items[1].find('.hotspot-list__zone-tag').exists()).toBe(false)
+    expect(items[1].text()).not.toContain('null')
+    expect(items[1].text()).not.toContain('undefined')
+  })
 })
