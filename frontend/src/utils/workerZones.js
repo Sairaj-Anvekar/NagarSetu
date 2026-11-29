@@ -65,7 +65,12 @@ export function computeZoneCoverage(workers = [], zones = DEFAULT_ZONES) {
  * @param {Array<string|object>} [zones=DEFAULT_ZONES]
  * @returns {Array<{ zone: string, complaintCount: number, message: string }>}
  */
-export function findZoneGaps(workers = [], zoneStats = [], zones = DEFAULT_ZONES) {
+export function findZoneGaps(
+  workers = [],
+  zoneStats = [],
+  zones = DEFAULT_ZONES,
+  { isUnassigned = false } = {},
+) {
   if (!Array.isArray(zoneStats) || zoneStats.length === 0) {
     return []
   }
@@ -85,10 +90,11 @@ export function findZoneGaps(workers = [], zoneStats = [], zones = DEFAULT_ZONES
 
       if (complaintCount > 0) {
         const noun = complaintCount === 1 ? 'complaint' : 'complaints'
+        const descriptor = isUnassigned ? ' unassigned' : ''
         gaps.push({
           zone: item.zone,
           complaintCount,
-          message: `${item.zone} has no active Sanitation worker. ${complaintCount} ${noun} in this zone.`,
+          message: `${item.zone} has no active Sanitation worker. ${complaintCount}${descriptor} ${noun} in this zone.`,
         })
       }
     }
@@ -103,9 +109,15 @@ export function findZoneGaps(workers = [], zoneStats = [], zones = DEFAULT_ZONES
  * @param {Array<object>} workers
  * @param {Array<{ zone: string, count: number }>} [zoneStats=[]]
  * @param {Array<string|object>} [zones=DEFAULT_ZONES]
+ * @param {{ isUnassigned?: boolean }} [options={}]
  * @returns {{ zone: string, complaintCount: number, message: string }|null}
  */
-export function getPrimaryZoneGap(workers = [], zoneStats = [], zones = DEFAULT_ZONES) {
-  const gaps = findZoneGaps(workers, zoneStats, zones)
+export function getPrimaryZoneGap(
+  workers = [],
+  zoneStats = [],
+  zones = DEFAULT_ZONES,
+  options = {},
+) {
+  const gaps = findZoneGaps(workers, zoneStats, zones, options)
   return gaps.length > 0 ? gaps[0] : null
 }

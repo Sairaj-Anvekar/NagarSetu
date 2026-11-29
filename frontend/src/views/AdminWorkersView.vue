@@ -16,6 +16,7 @@ import { labelOf } from '../utils/labelOf'
 const workers = ref([])
 const total = ref(0)
 const zoneStats = ref([])
+const unassignedZoneStats = ref(null)
 const isLoading = ref(false)
 const hasLoaded = ref(false)
 const error = ref('')
@@ -82,6 +83,11 @@ const zoneOptions = computed(() => {
 
 const zoneGap = computed(() => {
   if (!hasLoaded.value || workers.value.length === 0) return null
+  if (unassignedZoneStats.value !== null) {
+    return getPrimaryZoneGap(workers.value, unassignedZoneStats.value, DEFAULT_ZONES, {
+      isUnassigned: true,
+    })
+  }
   return getPrimaryZoneGap(workers.value, zoneStats.value, DEFAULT_ZONES)
 })
 
@@ -136,11 +142,19 @@ async function loadWorkers() {
       fetchWorkers(),
       fetchStats()
         .then((res) => {
+          if (res?.unassigned_by_zone && Array.isArray(res.unassigned_by_zone)) {
+            unassignedZoneStats.value = res.unassigned_by_zone
+          } else {
+            unassignedZoneStats.value = null
+          }
           if (res?.by_zone && Array.isArray(res.by_zone)) {
             zoneStats.value = res.by_zone
+          } else {
+            zoneStats.value = []
           }
         })
         .catch(() => {
+          unassignedZoneStats.value = null
           zoneStats.value = []
         }),
     ])

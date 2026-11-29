@@ -425,7 +425,7 @@ onMounted(() => {
             <WorkerCell
               :worker="row.assigned_worker"
               :status="row.status"
-              :resolver="row.resolution?.worker"
+              :resolver="row.resolved_by ?? row.resolution?.worker"
             />
           </template>
         </DataTable>

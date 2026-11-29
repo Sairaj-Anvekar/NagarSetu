@@ -200,6 +200,20 @@ describe('hotspotRanking utility', () => {
       expect(html).not.toContain('17.681234')
       expect(html).not.toContain('75.885678')
     })
+
+    it('safely renders fallback label like Unnamed area and omits zone badge when zone is null', () => {
+      const hotspot = {
+        id: 'h-unnamed',
+        count: 6,
+        label: 'Unnamed area',
+        zone: null,
+      }
+      const html = buildHotspotPopupHtml(hotspot, 1)
+      expect(html).toContain('Unnamed area')
+      expect(html).not.toContain('ns-hotspot-popup__badge--zone')
+      expect(html).not.toContain('null')
+      expect(html).not.toContain('undefined')
+    })
   })
 
   describe('findHotspotById', () => {

@@ -300,6 +300,21 @@ export function normalizeAdminComplaintListItem(raw) {
     }
   }
 
+  if (
+    raw.resolved_by &&
+    typeof raw.resolved_by === 'object' &&
+    typeof raw.resolved_by.name === 'string' &&
+    raw.resolved_by.name.trim() !== ''
+  ) {
+    item.resolved_by = {
+      id:
+        raw.resolved_by.id !== undefined && raw.resolved_by.id !== null
+          ? String(raw.resolved_by.id)
+          : '',
+      name: raw.resolved_by.name,
+    }
+  }
+
   return item
 }
 

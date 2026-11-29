@@ -777,6 +777,64 @@ describe('AdminComplaintsView — CSV export trigger and active filters', () => 
     expect(exportBtn.attributes('disabled')).toBeUndefined()
     expect(exportBtn.text()).toContain('Export CSV')
   })
+
+  it('renders WorkerCell correctly for Completed with resolver, Completed without resolver, and active unassigned', async () => {
+    vi.spyOn(adminApi, 'fetchAdminComplaints').mockResolvedValueOnce({
+      items: [
+        {
+          id: 'comp-1',
+          tracking_code: 'SAN-301',
+          category: 'Garbage Dump',
+          status: 'Completed',
+          priority: 'high',
+          zone: { id: '1', name: 'Zone A' },
+          assigned_worker: null,
+          resolved_by: { id: '4', name: 'Sanitation Worker B1' },
+          created_at: '2026-11-20T10:00:00Z',
+        },
+        {
+          id: 'comp-2',
+          tracking_code: 'SAN-302',
+          category: 'Drainage Overflow',
+          status: 'Completed',
+          priority: 'medium',
+          zone: { id: '2', name: 'Zone B' },
+          assigned_worker: null,
+          created_at: '2026-11-20T11:00:00Z',
+        },
+        {
+          id: 'comp-3',
+          tracking_code: 'SAN-303',
+          category: 'Street Cleaning',
+          status: 'In-Progress',
+          priority: 'low',
+          zone: { id: '1', name: 'Zone A' },
+          assigned_worker: null,
+          created_at: '2026-11-20T12:00:00Z',
+        },
+      ],
+      total: 3,
+      page: 1,
+      pageSize: 20,
+    })
+
+    const { wrapper } = await mountView()
+    await flushPromises()
+
+    const rows = wrapper.findAll('tbody tr')
+    expect(rows).toHaveLength(3)
+
+    // Row 1: Completed with resolved_by -> "Completed by Sanitation Worker B1"
+    expect(rows[0].text()).toContain('Completed by Sanitation Worker B1')
+
+    // Row 2: Completed without resolver -> "Completed" (and no "Completed by" or "Unassigned")
+    expect(rows[1].find('.worker-completed-text').text()).toBe('Completed')
+    expect(rows[1].text()).not.toContain('Completed by')
+    expect(rows[1].text()).not.toContain('Unassigned')
+
+    // Row 3: Active unassigned -> "Unassigned" pill
+    expect(rows[2].find('.worker-unassigned-pill').text()).toBe('Unassigned')
+  })
 })
 
 
