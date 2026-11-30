@@ -26,11 +26,18 @@ class ImageVerdict:
     reason: str
 
 
-CLASS_NAMES: list[str] = [
-    "Solid Waste & Garbage",
-    "Potholes & Road Damage",
-    "Waterlogging & Drainage",
+MODEL_CLASSES: list[str] = [
+    "garbage",
+    "other",
+    "pothole",
+    "waterlogging",
 ]
+
+CATEGORY_MAP: dict[str, str] = {
+    "garbage": "Solid Waste & Garbage",
+    "pothole": "Potholes & Road Damage",
+    "waterlogging": "Waterlogging & Drainage",
+}
 
 _model_lock = threading.Lock()
 
@@ -92,21 +99,32 @@ def warm_up() -> bool:
 def _preprocess(pil_rgb_image: Image.Image) -> Any:
     """Resize image to (224, 224) float32 raw 0-255 pixels shape (1, 224, 224, 3)."""
     import numpy as np
-    import tensorflow as tf
 
-    return tf.image.resize(
-        np.array(pil_rgb_image, dtype="float32"),
-        (224, 224),
-    ).numpy()[None]
+    resized = pil_rgb_image.resize((224, 224))
+    return np.array(resized, dtype=np.float32)[np.newaxis, ...]
 
 
 def interpret(
     probs: list[float],
-    accept: float,
     margin: float | None = None,
 ) -> ImageVerdict:
-    """Interpret classification output and acceptance score into an ImageVerdict."""
-    if accept <= 0.5:
+    """Interpret 4-class probabilities into an ImageVerdict."""
+    if len(probs) != len(MODEL_CLASSES):
+        raise ImageModelUnavailable(
+            f"Expected {len(MODEL_CLASSES)} model outputs, got {len(probs)}"
+        )
+
+    settings = get_settings()
+    reject_threshold = settings.image_reject_threshold
+    review_margin = (
+        margin if margin is not None else settings.image_review_margin
+    )
+
+    top_idx = max(range(len(probs)), key=lambda i: probs[i])
+    top_class = MODEL_CLASSES[top_idx]
+    top_prob = float(probs[top_idx])
+
+    if top_class == "other" or top_prob < reject_threshold:
         return ImageVerdict(
             accepted=False,
             category=None,
@@ -115,25 +133,25 @@ def interpret(
             reason="not accepted by the model",
         )
 
-    settings = get_settings()
-    review_margin = (
-        margin if margin is not None else settings.image_review_margin
-    )
+    category = CATEGORY_MAP[top_class]
 
-    top_idx = max(range(len(probs)), key=lambda i: probs[i])
-    category = CLASS_NAMES[top_idx]
-    confidence = float(probs[top_idx])
-
-    sorted_probs = sorted(probs, reverse=True)
-    top1 = float(sorted_probs[0])
-    top2 = float(sorted_probs[1]) if len(sorted_probs) > 1 else 0.0
+    # Compute review margin over the THREE category probabilities only
+    # (garbage, pothole, waterlogging), not including "other".
+    cat_probs = [
+        float(probs[i])
+        for i, name in enumerate(MODEL_CLASSES)
+        if name != "other"
+    ]
+    sorted_cat_probs = sorted(cat_probs, reverse=True)
+    top1 = sorted_cat_probs[0]
+    top2 = sorted_cat_probs[1] if len(sorted_cat_probs) > 1 else 0.0
 
     needs_review = (top1 - top2) < review_margin
 
     return ImageVerdict(
         accepted=True,
         category=category,
-        confidence=confidence,
+        confidence=top_prob,
         needs_review=needs_review,
         reason="accepted",
     )
@@ -172,12 +190,14 @@ def predict(data: bytes) -> ImageVerdict:
 
         import numpy as np
 
-        probs_arr = np.array(out["probs"]).reshape(-1)
+        probs_arr = np.array(out).reshape(-1)
+        if probs_arr.size != len(MODEL_CLASSES):
+            raise ImageModelUnavailable(
+                f"Expected {len(MODEL_CLASSES)} model outputs, got {probs_arr.size}"
+            )
         probs = [float(p) for p in probs_arr]
-        accept_arr = np.array(out["accept"]).reshape(-1)
-        accept = float(accept_arr[0])
 
-        return interpret(probs, accept)
+        return interpret(probs)
     except ImageModelUnavailable:
         raise
     except Exception as exc:
