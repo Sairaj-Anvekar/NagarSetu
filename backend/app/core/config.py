@@ -46,6 +46,9 @@ class Settings(BaseSettings):
     image_reject_threshold: float = 0.60
     image_review_margin: float = 0.4
 
+    text_model_enabled: bool = True
+    text_model_path: str = "/app/app/ml/models/text_model"
+
 
 @lru_cache
 def get_settings() -> Settings:

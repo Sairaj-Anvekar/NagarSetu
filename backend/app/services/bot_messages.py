@@ -25,6 +25,7 @@ __all__ = [
     "MSG_STATUS_NOT_FOUND",
     "MSG_STATUS_USAGE",
     "MSG_STORAGE_DOWN",
+    "MSG_TEXT_OUT_OF_SCOPE",
     "MSG_TEXT_TOO_SHORT",
     "MSG_TRACK_PROMPT",
     "MSG_USE_BUTTONS",
@@ -103,6 +104,11 @@ MSG_STORAGE_DOWN = (
 
 MSG_TEXT_TOO_SHORT = (
     "✏️ Please describe the problem in a few words (at least 5 characters)."
+)
+
+MSG_TEXT_OUT_OF_SCOPE = (
+    "I couldn't match this to a streetlight, encroachment or stray animal issue. "
+    "For garbage, potholes or waterlogging, please send a photo. Or describe the problem again."
 )
 
 MSG_SAVE_FAILED = (

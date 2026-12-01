@@ -22,6 +22,19 @@ class ImageNotAccepted(Exception):
     """Raised when an uploaded photo cannot be processed or accepted by the classifier."""
 
 
+class TextOutOfScope(Exception):
+    """Raised when text is classified as Out of Scope by the text classifier."""
+
+    def __init__(
+        self,
+        message: str = "Text is out of scope",
+        confidence: float | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.confidence = confidence
+        self.out_of_scope = True
+
+
 ClassifierCallable = Callable[..., tuple[str, float]]
 
 _image_classifier: ClassifierCallable | None = None
@@ -66,6 +79,7 @@ class Prediction:
     source: str
     model: str
     needs_review: bool = False
+    out_of_scope: bool = False
 
 
 def set_image_classifier(fn_or_none: ClassifierCallable | None) -> None:
@@ -191,6 +205,29 @@ def classify_text(text: str) -> Prediction:
     if _text_classifier is not None:
         try:
             res = _text_classifier(text)
+
+            # Check for TextPrediction or dict result
+            if getattr(res, "kind", None) == "out_of_scope" or (
+                isinstance(res, dict) and res.get("kind") == "out_of_scope"
+            ):
+                raise TextOutOfScope(confidence=getattr(res, "confidence", None))
+
+            if getattr(res, "kind", None) == "category":
+                cat = getattr(res, "category", None)
+                conf = float(getattr(res, "confidence", 0.0))
+                if cat in categories_for("text") and 0.0 <= conf <= 1.0:
+                    return Prediction(
+                        category=cat,
+                        confidence=conf,
+                        source="text",
+                        model="distilbert",
+                    )
+                logger.warning(
+                    "Custom text classifier returned invalid category: %r", cat
+                )
+                return _stub_classify(text, "text")
+
+            # Check for tuple (category, confidence)
             if (
                 isinstance(res, tuple)
                 and len(res) == 2
@@ -198,6 +235,8 @@ def classify_text(text: str) -> Prediction:
                 and isinstance(res[1], (int, float))
             ):
                 cat, conf = res[0], float(res[1])
+                if cat == "Out of Scope":
+                    raise TextOutOfScope(confidence=conf)
                 if cat in categories_for("text") and 0.0 <= conf <= 1.0:
                     return Prediction(
                         category=cat,
@@ -206,6 +245,8 @@ def classify_text(text: str) -> Prediction:
                         model="custom",
                     )
             logger.warning("Custom text classifier returned invalid output: %r", res)
+        except TextOutOfScope:
+            raise
         except Exception as exc:
             logger.warning("Custom text classifier raised exception: %s", exc)
 
