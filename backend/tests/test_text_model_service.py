@@ -200,10 +200,10 @@ def test_predict_when_unloaded_and_unavailable(monkeypatch):
         predict("any text")
 
 
-def test_warm_up_success():
+def test_warm_up_success(monkeypatch):
     tok = FakeTokenizer()
     set_cached_model_and_tokenizer(tok, FakeModel([5.0, 1.0, 0.0, -1.0]))
-    # is_available returns True for warm_up
+    monkeypatch.setattr("app.services.text_model_service.is_available", lambda: True)
     assert warm_up() is True
 
 
