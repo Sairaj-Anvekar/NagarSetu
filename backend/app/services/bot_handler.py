@@ -565,6 +565,15 @@ def _handle_new_input(
             _say(client, inc.chat_id, bot_messages.MSG_TEXT_TOO_SHORT)
             return
 
+        try:
+            prediction = classification_service.classify_text(text)
+            if getattr(prediction, "out_of_scope", False):
+                _say(client, inc.chat_id, bot_messages.MSG_TEXT_OUT_OF_SCOPE)
+                return
+        except classification_service.TextOutOfScope:
+            _say(client, inc.chat_id, bot_messages.MSG_TEXT_OUT_OF_SCOPE)
+            return
+
         if session is None:
             session = session_service.new_session()
 
@@ -574,8 +583,6 @@ def _handle_new_input(
             except Exception:
                 pass
             session["image_key"] = None
-
-        prediction = classification_service.classify_text(text)
         session["description"] = text[:1000]
         session["input_type"] = "text"
         session["source"] = "text"

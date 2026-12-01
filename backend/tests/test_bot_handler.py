@@ -19,6 +19,7 @@ from app.services import (
     nsfw_check_service,
     session_service,
     storage_service,
+    text_model_service,
     triage_service,
 )
 from app.services.telegram_api import Incoming, TelegramError, parse_update
@@ -1765,4 +1766,118 @@ def test_evidence_nsfw_photo_rejected_stays_in_state(
         _assert_message_invariants(fake_client)
     finally:
         nsfw_check_service.set_classifier(None)
+
+
+def test_text_out_of_scope_replies_friendly_and_creates_no_complaint(
+    fake_db: FakeDB,
+    fake_client: FakeClient,
+    fake_redis: FakeRedis,
+    mock_domain_services: dict[str, Any],
+) -> None:
+    classification_service.set_text_classifier(lambda text: ("Out of Scope", 0.95))
+    try:
+        bot_handler.handle_update(
+            fake_db,
+            fake_client,
+            _msg_update(update_id=1, text="Where do I renew my passport?"),
+        )
+        last_msg = fake_client.sent_messages[-1]["text"]
+        assert last_msg == bot_messages.MSG_TEXT_OUT_OF_SCOPE
+        assert session_service.load_session(123456) is None
+        assert len(mock_domain_services["created_complaints"]) == 0
+        _assert_message_invariants(fake_client)
+    finally:
+        classification_service.set_text_classifier(None)
+
+
+def test_text_out_of_scope_object_preserves_existing_session_state(
+    fake_db: FakeDB,
+    fake_client: FakeClient,
+    fake_redis: FakeRedis,
+    mock_domain_services: dict[str, Any],
+) -> None:
+    classification_service.set_text_classifier(
+        lambda text: text_model_service.TextPrediction(
+            kind="out_of_scope", category=None, confidence=0.88
+        )
+    )
+    try:
+        session_service.save_session(
+            123456,
+            {
+                "state": session_service.State.AWAITING_INPUT.value,
+                "initiated_from": "new_command",
+            },
+        )
+        bot_handler.handle_update(
+            fake_db,
+            fake_client,
+            _msg_update(update_id=1, text="Can I pay my property tax here?"),
+        )
+        last_msg = fake_client.sent_messages[-1]["text"]
+        assert last_msg == bot_messages.MSG_TEXT_OUT_OF_SCOPE
+        assert len(mock_domain_services["created_complaints"]) == 0
+
+        sess = session_service.load_session(123456)
+        assert sess is not None
+        assert sess["state"] == session_service.State.AWAITING_INPUT.value
+        assert sess["initiated_from"] == "new_command"
+        _assert_message_invariants(fake_client)
+    finally:
+        classification_service.set_text_classifier(None)
+
+
+def test_text_classifier_predict_valid_category_detected(
+    fake_db: FakeDB,
+    fake_client: FakeClient,
+    fake_redis: FakeRedis,
+) -> None:
+    classification_service.set_text_classifier(
+        lambda text: text_model_service.TextPrediction(
+            kind="category", category="Streetlight", confidence=0.92
+        )
+    )
+    try:
+        bot_handler.handle_update(
+            fake_db,
+            fake_client,
+            _msg_update(
+                update_id=1, text="Dark street due to broken pole light"
+            ),
+        )
+        last_msg = fake_client.sent_messages[-1]["text"]
+        assert "🔎 Detected: Streetlight" in last_msg
+        sess = session_service.load_session(123456)
+        assert sess is not None
+        assert sess["state"] == session_service.State.AWAITING_EVIDENCE.value
+        assert sess["category"] == "Streetlight"
+        assert sess["confidence"] == 0.92
+        _assert_message_invariants(fake_client)
+    finally:
+        classification_service.set_text_classifier(None)
+
+
+def test_text_classifier_error_falls_back_to_stub(
+    fake_db: FakeDB,
+    fake_client: FakeClient,
+    fake_redis: FakeRedis,
+) -> None:
+    def failing_classifier(text: str) -> Any:
+        raise RuntimeError("Text model connection error")
+
+    classification_service.set_text_classifier(failing_classifier)
+    try:
+        bot_handler.handle_update(
+            fake_db,
+            fake_client,
+            _msg_update(
+                update_id=1, text="Hawkers blocking the footpath completely"
+            ),
+        )
+        last_msg = fake_client.sent_messages[-1]["text"]
+        assert "🔎 Detected: Illegal Encroachment" in last_msg
+        _assert_message_invariants(fake_client)
+    finally:
+        classification_service.set_text_classifier(None)
+
 

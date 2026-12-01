@@ -10,7 +10,14 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.db.session import get_engine
-from app.services import bot_handler, bot_messages, image_model_service, telegram_api
+from app.services import (
+    bot_handler,
+    bot_messages,
+    classification_service,
+    image_model_service,
+    telegram_api,
+    text_model_service,
+)
 from app.services.telegram_api import TelegramClient, TelegramError
 
 logging.basicConfig(
@@ -63,6 +70,23 @@ def main() -> None:
             logger.info("Image model not available, using the keyword fallback")
     except Exception:
         logger.info("Image model not available, using the keyword fallback")
+
+    try:
+        if text_model_service.is_available():
+            if text_model_service.warm_up():
+                classification_service.set_text_classifier(text_model_service.predict)
+                logger.info("Text model ready")
+            else:
+                logger.warning(
+                    "Text model warm up failed, using the keyword fallback"
+                )
+        else:
+            logger.info("Text model not available, using the keyword fallback")
+    except Exception as exc:
+        logger.warning(
+            "Text model initialization failed (%s), using the keyword fallback",
+            exc,
+        )
 
     try:
         client.set_my_commands(

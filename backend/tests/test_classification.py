@@ -6,6 +6,7 @@ from app.services import image_model_service
 from app.services.classification_service import (
     ImageNotAccepted,
     Prediction,
+    TextOutOfScope,
     categories_for,
     classify_image,
     classify_text,
@@ -17,6 +18,7 @@ from app.services.image_model_service import (
     ImageModelUnavailable,
     ImageVerdict,
 )
+from app.services.text_model_service import TextPrediction
 
 
 @pytest.fixture(autouse=True)
@@ -162,6 +164,37 @@ def test_registered_text_classifier_raises_fallback():
     pred = classify_text("Hawkers blocking the footpath")
     assert pred.category == "Illegal Encroachment"
     assert pred.model == "stub-keywords-v1"
+
+
+def test_registered_text_classifier_out_of_scope_tuple_raises_text_out_of_scope():
+    set_text_classifier(lambda text: ("Out of Scope", 0.95))
+    with pytest.raises(TextOutOfScope) as exc_info:
+        classify_text("Hawkers blocking the footpath")
+    assert exc_info.value.out_of_scope is True
+    assert exc_info.value.confidence == 0.95
+
+
+def test_registered_text_classifier_out_of_scope_object_raises_text_out_of_scope():
+    set_text_classifier(
+        lambda text: TextPrediction(kind="out_of_scope", category=None, confidence=0.88)
+    )
+    with pytest.raises(TextOutOfScope) as exc_info:
+        classify_text("Hawkers blocking the footpath")
+    assert exc_info.value.out_of_scope is True
+    assert exc_info.value.confidence == 0.88
+
+
+def test_registered_text_classifier_prediction_object_success():
+    set_text_classifier(
+        lambda text: TextPrediction(
+            kind="category", category="Streetlight", confidence=0.92
+        )
+    )
+    pred = classify_text("streetlight is completely dark")
+    assert pred.category == "Streetlight"
+    assert pred.confidence == 0.92
+    assert pred.source == "text"
+    assert pred.model == "distilbert"
 
 
 def test_registered_image_classifier_returning_text_category_falls_back():
