@@ -288,7 +288,7 @@ def main() -> None:
         )
         sess_1 = session_service.load_session(cid_1)
         kb_1 = (
-            client_1.messages[0].get("reply_markup", {}).get("keyboard", [])
+            client_1.messages[0].get("reply_markup", {}).get("inline_keyboard", [])
             if client_1.messages
             else []
         )
@@ -297,7 +297,7 @@ def main() -> None:
             len(client_1.messages) >= 1
             and bot_messages.WELCOME_TEXT in client_1.messages[0]["text"]
             and labels_1
-            == ["Lodge Complaint", "Track Complaint", "My Complaints"]
+            == ["📝 Report a Problem", "🔎 Track", "📋 My Reports"]
             and sess_1 is None
             and real_redis.exists(session_service.session_key(cid_1)) == 0
         )
@@ -342,7 +342,7 @@ def main() -> None:
         evi_prompt_ok_3 = (
             sess_3_evi is not None
             and sess_3_evi["state"] == session_service.State.AWAITING_EVIDENCE
-            and bot_messages.MSG_ASK_EVIDENCE in client_3.messages[-1]["text"]
+            and "Message understood" in client_3.messages[-1]["text"]
         )
         bot_handler.handle_update(
             db,
@@ -412,7 +412,7 @@ def main() -> None:
             and real_redis.exists(session_service.session_key(cid_3)) == 0
             and mid_flow_ok_3
             and "Test Locality, Solapur" in summary_msg_3
-            and "Supporting photo: none" in summary_msg_3
+            and "Photo: None" in summary_msg_3
         )
         run_check(3, "full text complaint flow with skip", ok_3)
 
@@ -952,7 +952,7 @@ def main() -> None:
             and real_storage.object_exists(complaint_13.image_object_key)
             and complaint_13.image_object_key in uploaded_storage_keys
             and len(uploaded_storage_keys) == storage_count_before_submit + 1
-            and "Supporting photo: attached" in summary_msg_13
+            and "Photo: Attached" in summary_msg_13
             and session_service.load_session(cid_13) is None
             and sess_13_evi is not None
             and sess_13_evi["state"] == session_service.State.AWAITING_EVIDENCE

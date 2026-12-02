@@ -346,9 +346,13 @@ def test_command_start_cleans_and_does_not_create_session(
     assert len(fake_client.sent_messages) == 1
     msg = fake_client.sent_messages[0]
     assert bot_messages.WELCOME_TEXT in msg["text"]
-    kb = msg["reply_markup"]["keyboard"]
-    labels = [btn["text"] for row in kb for btn in row]
-    assert labels == ["Lodge Complaint", "Track Complaint", "My Complaints"]
+    kb = msg["reply_markup"]["inline_keyboard"]
+    buttons = [(btn["text"], btn["callback_data"]) for row in kb for btn in row]
+    assert buttons == [
+        ("📝 Report a Problem", "menu:new"),
+        ("🔎 Track", "menu:track"),
+        ("📋 My Reports", "menu:mine"),
+    ]
     # Session and photo must be discarded, no session created
     assert session_service.load_session(123456) is None
     assert not fake_storage.object_exists(key)
@@ -476,9 +480,16 @@ def test_photo_intake_typing_and_reply_format(
     assert fake_client.chat_actions[0]["action"] == "typing"
 
     msg = fake_client.sent_messages[-1]
-    assert "Detected:" in msg["text"]
+    assert "Photo understood" in msg["text"]
+    assert "●○○○" in msg["text"]
+    assert "Handled by: " in msg["text"]
     assert "%" not in msg["text"]
-    assert msg["reply_markup"]["keyboard"][0][0]["request_location"] is True
+    inline_cbs = [
+        btn["callback_data"]
+        for row in msg["reply_markup"]["inline_keyboard"]
+        for btn in row
+    ]
+    assert inline_cbs == ["flow:confirm", "flow:retry_photo"]
 
     sess = session_service.load_session(123456)
     assert sess is not None
@@ -496,7 +507,8 @@ def test_low_confidence_text_reply(
     assert len(fake_client.chat_actions) == 1
     assert fake_client.chat_actions[0]["action"] == "typing"
     msg = fake_client.sent_messages[-1]["text"]
-    assert "Detected:" in msg
+    assert "Message understood" in msg
+    assert "Handled by: " in msg
     assert "not fully sure" in msg
     assert "%" not in msg
     _assert_message_invariants(fake_client)
@@ -597,7 +609,8 @@ def test_location_intake_ordering_and_summary(
     assert "keyboard" in msg1["reply_markup"]
 
     msg2 = fake_client.sent_messages[1]
-    assert "Please review your complaint" in msg2["text"]
+    assert "Review your report" in msg2["text"]
+    assert "●●●●" in msg2["text"]
     assert "Test Locality, Solapur" in msg2["text"]
     rows = msg2["reply_markup"]["inline_keyboard"]
     assert len(rows) == 1
@@ -676,7 +689,7 @@ def test_summary_state_text_and_location_updates(
         fake_db, fake_client, _msg_update(update_id=5, text="Near water tank gate")
     )
     summary = fake_client.sent_messages[-1]["text"]
-    assert "Details: Near water tank gate" in summary
+    assert "Note: Near water tank gate" in summary
     sess = session_service.load_session(123456)
     assert sess["description"] == "Near water tank gate"
 
@@ -886,8 +899,16 @@ def test_full_happy_path_text(
 
     last_msg = fake_client.sent_messages[-1]
     assert "GRV-2026-TEST" in last_msg["text"]
-    assert "Your grievance code:" in last_msg["text"]
-    assert "keyboard" in last_msg["reply_markup"]  # main_menu_keyboard
+    assert "Report submitted" in last_msg["text"]
+    assert "Department: Electrical Department" in last_msg["text"]
+    assert "Target: within 4 hours" in last_msg["text"]
+    assert "Status: Submitted" in last_msg["text"]
+    receipt_cbs = [
+        btn["callback_data"]
+        for row in last_msg["reply_markup"]["inline_keyboard"]
+        for btn in row
+    ]
+    assert receipt_cbs == ["trk:GRV-2026-TEST", "menu:new"]
     _assert_message_invariants(fake_client)
 
 
@@ -1212,9 +1233,9 @@ def test_mycomplaints_command(
     bot_handler.handle_update(fake_db, fake_client, _msg_update(text="/mycomplaints"))
 
     text = fake_client.sent_messages[-1]["text"]
-    assert "Your recent complaints" in text
-    assert "1. GRV-2026-0001" in text
-    assert "2. GRV-2026-0002" in text
+    assert "Your reports (2)" in text
+    assert "🟡 <b>GRV-2026-0001</b> — Roads" in text
+    assert "🟢 <b>GRV-2026-0002</b> — Garbage" in text
     _assert_message_invariants(fake_client)
 
 
@@ -1436,6 +1457,15 @@ def test_evidence_text_path_with_photo(
     sess1 = session_service.load_session(123456)
     assert sess1["state"] == session_service.State.AWAITING_EVIDENCE
     assert sess1["source"] == "text"
+    assert "Message understood" in fake_client.sent_messages[-1]["text"]
+    assert "Handled by: Electrical Department" in fake_client.sent_messages[-1]["text"]
+
+    # Tap Yes, that's right -> optional photo prompt
+    bot_handler.handle_update(
+        fake_db,
+        fake_client,
+        _cb_update(update_id=11, callback_data="flow:confirm"),
+    )
     assert bot_messages.MSG_ASK_EVIDENCE in fake_client.sent_messages[-1]["text"]
 
     # 2. Upload supporting photo
@@ -1463,7 +1493,7 @@ def test_evidence_text_path_with_photo(
     sess3 = session_service.load_session(123456)
     assert sess3["state"] == session_service.State.SUMMARY
     summary_msg = fake_client.sent_messages[-1]["text"]
-    assert "Supporting photo: attached" in summary_msg
+    assert "Photo: Attached" in summary_msg
 
     # 4. Confirm & Submit
     bot_handler.handle_update(
@@ -1511,7 +1541,7 @@ def test_evidence_text_path_with_skip(
         _msg_update(update_id=3, latitude=17.684, longitude=75.880),
     )
     summary_msg = fake_client.sent_messages[-1]["text"]
-    assert "Supporting photo: none" in summary_msg
+    assert "Photo: None" in summary_msg
 
     # 4. Submit
     bot_handler.handle_update(
@@ -1610,7 +1640,7 @@ def test_evidence_add_prompts_and_preserves_session(
     )
     assert len(fake_client.answered_callbacks) == 1
     assert fake_client.answered_callbacks[0]["callback_id"] == "cb_add_1"
-    assert fake_client.sent_messages[-1]["text"] == "Send the photo now."
+    assert fake_client.sent_messages[-1]["text"] == "📷 Please send the photo now."
 
     # Session remains in AWAITING_EVIDENCE and otherwise unchanged
     sess_after = session_service.load_session(123456)
@@ -1627,7 +1657,7 @@ def test_evidence_keyboard_has_exactly_two_buttons() -> None:
     assert len(buttons) == 2
     assert [btn["callback_data"] for btn in buttons] == ["evi:add", "evi:skip"]
     assert buttons[0]["text"] == "📷 Add photo"
-    assert buttons[1]["text"] == "Skip"
+    assert buttons[1]["text"] == "Skip ➜"
 
 
 def test_evidence_image_classifier_never_called(
@@ -1721,7 +1751,7 @@ def test_evidence_photo_first_regression_completely_unchanged(
         _msg_update(update_id=2, latitude=17.684, longitude=75.880),
     )
     summary_msg = fake_client.sent_messages[-1]["text"]
-    assert "📷 Photo: attached" in summary_msg
+    assert "📷 Photo: Attached" in summary_msg
     assert "Supporting photo:" not in summary_msg
 
     # 3. Submit
@@ -1846,7 +1876,9 @@ def test_text_classifier_predict_valid_category_detected(
             ),
         )
         last_msg = fake_client.sent_messages[-1]["text"]
-        assert "🔎 Detected: Streetlight" in last_msg
+        assert "Message understood" in last_msg
+        assert "Category: <b>Streetlight</b>" in last_msg
+        assert "Handled by: Electrical Department" in last_msg
         sess = session_service.load_session(123456)
         assert sess is not None
         assert sess["state"] == session_service.State.AWAITING_EVIDENCE.value
@@ -1875,9 +1907,239 @@ def test_text_classifier_error_falls_back_to_stub(
             ),
         )
         last_msg = fake_client.sent_messages[-1]["text"]
-        assert "🔎 Detected: Illegal Encroachment" in last_msg
+        assert "Message understood" in last_msg
+        assert "Category: <b>Illegal Encroachment</b>" in last_msg
+        assert "Handled by: Encroachments Department" in last_msg
         _assert_message_invariants(fake_client)
     finally:
         classification_service.set_text_classifier(None)
+
+
+def test_v2_step_tracker_department_target_and_note_escaping(
+    fake_db: FakeDB,
+    fake_client: FakeClient,
+    fake_redis: FakeRedis,
+    mock_domain_services: dict[str, list[Any]],
+) -> None:
+    # 1. menu:new -> step 1 tracker ●○○○
+    bot_handler.handle_update(
+        fake_db, fake_client, _cb_update(update_id=1, callback_data="menu:new")
+    )
+    assert "●○○○" in fake_client.sent_messages[-1]["text"]
+
+    # 2. Text intake -> Message understood ●○○○ + Electrical Department
+    bot_handler.handle_update(
+        fake_db, fake_client, _msg_update(update_id=2, text="Streetlight broken near gate")
+    )
+    understood = fake_client.sent_messages[-1]
+    assert "Message understood" in understood["text"]
+    assert "●○○○" in understood["text"]
+    assert "Handled by: Electrical Department" in understood["text"]
+
+    # 3. flow:confirm -> Optional photo ●●○○
+    bot_handler.handle_update(
+        fake_db, fake_client, _cb_update(update_id=3, callback_data="flow:confirm")
+    )
+    evi_msg = fake_client.sent_messages[-1]
+    assert "●●○○" in evi_msg["text"]
+
+    # 4. evi:skip -> Location ●●●○
+    bot_handler.handle_update(
+        fake_db, fake_client, _cb_update(update_id=4, callback_data="evi:skip")
+    )
+    loc_msg = fake_client.sent_messages[-1]
+    assert "●●●○" in loc_msg["text"]
+    assert loc_msg["reply_markup"]["keyboard"][0][0]["request_location"] is True
+    assert loc_msg["reply_markup"]["keyboard"][1][0]["text"] == "✖ Cancel"
+
+    # 5. Share location -> Review ●●●●
+    bot_handler.handle_update(
+        fake_db, fake_client, _msg_update(update_id=5, latitude=17.684, longitude=75.880)
+    )
+    assert "●●●●" in fake_client.sent_messages[-1]["text"]
+
+    # 6. Add note with special characters <, >, &, _
+    special_note = "Pole <12> & switch_box > east"
+    bot_handler.handle_update(
+        fake_db, fake_client, _msg_update(update_id=6, text=special_note)
+    )
+    review_text = fake_client.sent_messages[-1]["text"]
+    assert "Note: Pole &lt;12&gt; &amp; switch_box &gt; east" in review_text
+    assert "<12>" not in review_text
+
+    # 7. Submit -> Receipt has Department + Target + inline buttons
+    bot_handler.handle_update(
+        fake_db, fake_client, _cb_update(update_id=7, callback_data="sub:yes")
+    )
+    receipt = fake_client.sent_messages[-1]
+    assert "Report submitted" in receipt["text"]
+    assert "Department: Electrical Department" in receipt["text"]
+    assert "Target: within 4 hours" in receipt["text"]
+    assert "Status: Submitted" in receipt["text"]
+    assert mock_domain_services["created_complaints"][0]["description"] == special_note
+    _assert_message_invariants(fake_client)
+
+
+def test_v2_new_button_callbacks_and_out_of_scope(
+    fake_db: FakeDB,
+    fake_client: FakeClient,
+    fake_redis: FakeRedis,
+    fake_storage: FakeStorage,
+    mock_domain_services: dict[str, list[Any]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # menu:track & menu:mine work without a session
+    bot_handler.handle_update(
+        fake_db, fake_client, _cb_update(update_id=1, callback_data="menu:track")
+    )
+    assert bot_messages.MSG_TRACK_PROMPT in fake_client.sent_messages[-1]["text"]
+
+    monkeypatch.setattr(
+        citizen_service, "list_recent_complaints", lambda db, citizen_id, limit: []
+    )
+    bot_handler.handle_update(
+        fake_db, fake_client, _cb_update(update_id=2, callback_data="menu:mine")
+    )
+    assert "not submitted any reports yet" in fake_client.sent_messages[-1]["text"]
+
+    # trk:<CODE> looks up status even with no session
+    complaint_obj = SimpleNamespace(
+        tracking_code="GRV-2026-AB12",
+        category="Streetlight",
+        status="In-Progress",
+        created_at=datetime(2026, 11, 10, 6, 0, tzinfo=UTC),
+        sla_deadline=datetime(2026, 11, 10, 10, 0, tzinfo=UTC),
+        resolved_at=None,
+    )
+    monkeypatch.setattr(
+        citizen_service,
+        "find_citizen_complaint",
+        lambda db, citizen_id, code: complaint_obj if code == "GRV-2026-AB12" else None,
+    )
+    bot_handler.handle_update(
+        fake_db, fake_client, _cb_update(update_id=3, callback_data="trk:GRV-2026-AB12")
+    )
+    track_text = fake_client.sent_messages[-1]["text"]
+    assert "🟡 Submitted → 🔵 In Progress → 🟢 Completed" in track_text
+    assert "▲" in track_text
+
+    # Out of scope shows [Describe again] [Cancel], creates no complaint, and flow:retry_text works
+    classification_service.set_text_classifier(lambda text: ("Out of Scope", 0.95))
+    try:
+        bot_handler.handle_update(
+            fake_db, fake_client, _msg_update(update_id=4, text="Need passport help")
+        )
+        oos = fake_client.sent_messages[-1]
+        assert oos["text"] == bot_messages.MSG_TEXT_OUT_OF_SCOPE
+        assert [
+            b["callback_data"]
+            for row in oos["reply_markup"]["inline_keyboard"]
+            for b in row
+        ] == ["flow:retry_text", "flow:cancel"]
+        assert len(mock_domain_services["created_complaints"]) == 0
+    finally:
+        classification_service.set_text_classifier(None)
+
+    bot_handler.handle_update(
+        fake_db, fake_client, _cb_update(update_id=5, callback_data="flow:retry_text")
+    )
+    assert bot_messages.MSG_NEW_REPORT in fake_client.sent_messages[-1]["text"]
+
+    # Text understood -> flow:rewrite resets to AWAITING_INPUT
+    bot_handler.handle_update(
+        fake_db, fake_client, _msg_update(update_id=6, text="Broken streetlight on lane 2")
+    )
+    bot_handler.handle_update(
+        fake_db, fake_client, _cb_update(update_id=7, callback_data="flow:rewrite")
+    )
+    sess_rewrite = session_service.load_session(123456)
+    assert sess_rewrite is not None
+    assert sess_rewrite["state"] == session_service.State.AWAITING_INPUT.value
+    assert sess_rewrite["description"] is None
+
+    # Photo understood -> flow:retry_photo deletes temp image and resets to AWAITING_INPUT
+    jpeg = _make_jpeg_bytes()
+    fake_client.files["f_retry"] = jpeg
+    bot_handler.handle_update(
+        fake_db,
+        fake_client,
+        _msg_update(update_id=8, photo_file_id="f_retry", photo_file_size=len(jpeg)),
+    )
+    sess_photo = session_service.load_session(123456)
+    temp_key = sess_photo["image_key"]
+    assert fake_storage.object_exists(temp_key)
+
+    bot_handler.handle_update(
+        fake_db, fake_client, _cb_update(update_id=9, callback_data="flow:retry_photo")
+    )
+    assert not fake_storage.object_exists(temp_key)
+    sess_after_retry = session_service.load_session(123456)
+    assert sess_after_retry is not None
+    assert sess_after_retry["state"] == session_service.State.AWAITING_INPUT.value
+
+    # flow:confirm on photo path prompts location
+    fake_client.files["f_confirm"] = jpeg
+    bot_handler.handle_update(
+        fake_db,
+        fake_client,
+        _msg_update(update_id=10, photo_file_id="f_confirm", photo_file_size=len(jpeg)),
+    )
+    bot_handler.handle_update(
+        fake_db, fake_client, _cb_update(update_id=11, callback_data="flow:confirm")
+    )
+    assert bot_messages.MSG_ASK_LOCATION in fake_client.sent_messages[-1]["text"]
+
+    # flow:cancel clears session and deletes image
+    sess_confirm = session_service.load_session(123456)
+    confirm_key = sess_confirm["image_key"]
+    bot_handler.handle_update(
+        fake_db, fake_client, _cb_update(update_id=12, callback_data="flow:cancel")
+    )
+    assert session_service.load_session(123456) is None
+    assert not fake_storage.object_exists(confirm_key)
+    assert bot_messages.MSG_CANCELLED in fake_client.sent_messages[-1]["text"]
+    _assert_message_invariants(fake_client)
+
+
+def test_v2_retry_text_from_summary_resets_to_awaiting_input(
+    fake_db: FakeDB,
+    fake_client: FakeClient,
+    fake_redis: FakeRedis,
+) -> None:
+    bot_handler.handle_update(
+        fake_db,
+        fake_client,
+        _msg_update(update_id=1, text="Streetlights not working on the main road"),
+    )
+    bot_handler.handle_update(
+        fake_db, fake_client, _cb_update(update_id=2, callback_data="evi:skip")
+    )
+    bot_handler.handle_update(
+        fake_db,
+        fake_client,
+        _msg_update(update_id=3, latitude=17.684, longitude=75.880),
+    )
+    sess_before = session_service.load_session(123456)
+    assert sess_before is not None
+    assert sess_before["state"] == session_service.State.SUMMARY.value
+
+    bot_handler.handle_update(
+        fake_db,
+        fake_client,
+        _cb_update(update_id=4, callback_data="flow:retry_text"),
+    )
+    last_msg = fake_client.sent_messages[-1]
+    assert bot_messages.MSG_NEW_REPORT in last_msg["text"]
+    assert last_msg["reply_markup"] == bot_messages.cancel_keyboard()
+
+    sess_after = session_service.load_session(123456)
+    assert sess_after is not None
+    assert sess_after["state"] == session_service.State.AWAITING_INPUT.value
+    assert sess_after["category"] is None
+    assert sess_after["description"] is None
+    assert sess_after["latitude"] is None
+    assert sess_after["longitude"] is None
+    _assert_message_invariants(fake_client)
+
 
 

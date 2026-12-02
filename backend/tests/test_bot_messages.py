@@ -10,13 +10,17 @@ from app.services import bot_messages
 from app.services.telegram_api import TelegramClient
 
 
-def test_message_constants_non_empty_and_no_brackets() -> None:
+def test_message_constants_non_empty_and_v2_wording() -> None:
     constants = [
         bot_messages.WELCOME_TEXT,
         bot_messages.HELP_TEXT,
         bot_messages.MSG_NEW_REPORT,
         bot_messages.MSG_TRACK_PROMPT,
+        bot_messages.MSG_ASK_EVIDENCE,
+        bot_messages.MSG_EVIDENCE_REMINDER,
+        bot_messages.MSG_ASK_LOCATION,
         bot_messages.MSG_LOCATION_RECEIVED,
+        bot_messages.MSG_OUTSIDE_SERVICE_AREA,
         bot_messages.MSG_EXPIRED,
         bot_messages.MSG_USE_BUTTONS,
         bot_messages.MSG_CANCELLED,
@@ -26,24 +30,49 @@ def test_message_constants_non_empty_and_no_brackets() -> None:
         bot_messages.MSG_IMAGE_UNCLEAR,
         bot_messages.MSG_STORAGE_DOWN,
         bot_messages.MSG_TEXT_TOO_SHORT,
+        bot_messages.MSG_TEXT_OUT_OF_SCOPE,
         bot_messages.MSG_SAVE_FAILED,
         bot_messages.MSG_STATUS_USAGE,
         bot_messages.MSG_STATUS_NOT_FOUND,
         bot_messages.MSG_GENERIC_ERROR,
         bot_messages.MSG_LOCATION_NOT_EXPECTED,
     ]
+    assert bot_messages.PARSE_MODE == "HTML"
     for text in constants:
         assert isinstance(text, str)
         assert len(text.strip()) > 0
-        assert "<" not in text
-        assert ">" not in text
+        assert text.count("<b>") == text.count("</b>")
+        assert text.count("<i>") == text.count("</i>")
 
-
-def test_msg_image_unclear_exact_and_no_class_names() -> None:
-    expected = (
-        "Unable to process this image. Please retake the photo or re-upload a clear image."
+    assert "🏛 <b>NagarSetu</b>" in bot_messages.WELCOME_TEXT
+    assert "Solapur's Smart Civic Grievance Desk" in bot_messages.WELCOME_TEXT
+    assert "📝 <b>New Report</b>  ●○○○" in bot_messages.MSG_NEW_REPORT
+    assert "📸 <b>Add a photo?</b>  ●●○○" in bot_messages.MSG_ASK_EVIDENCE
+    assert "📍 <b>Where is it?</b>  ●●●○" in bot_messages.MSG_ASK_LOCATION
+    assert (
+        bot_messages.MSG_OUTSIDE_SERVICE_AREA
+        == "🗺 That spot is outside our service area. Please share a location inside Solapur."
     )
-    assert bot_messages.MSG_IMAGE_UNCLEAR == expected
+    assert "🤔 <b>I couldn't match that</b>" in bot_messages.MSG_TEXT_OUT_OF_SCOPE
+    assert "for garbage, potholes or waterlogging, please send a photo." in (
+        bot_messages.MSG_TEXT_OUT_OF_SCOPE.lower()
+    )
+    assert "Report timed out" in bot_messages.MSG_EXPIRED
+    assert "Nothing was saved. Tap Report a Problem to start again." in bot_messages.MSG_EXPIRED
+    assert "Cancelled" in bot_messages.MSG_CANCELLED
+    assert "Nothing was saved." in bot_messages.MSG_CANCELLED
+    assert (
+        bot_messages.MSG_USE_BUTTONS
+        == "👆 Please use the buttons, or send a photo or text."
+    )
+    assert (
+        bot_messages.MSG_GENERIC_ERROR
+        == "⚠️ Something went wrong on our side. Please try again in a minute."
+    )
+
+
+def test_msg_image_unclear_v2_and_no_class_names() -> None:
+    assert "📷 <b>Hmm, I can't see the problem clearly</b>" in bot_messages.MSG_IMAGE_UNCLEAR
     lower = bot_messages.MSG_IMAGE_UNCLEAR.lower()
     assert "garbage" not in lower
     assert "pothole" not in lower
@@ -55,36 +84,47 @@ def test_format_ist() -> None:
     assert bot_messages.format_ist(dt) == "10 Nov 2026, 12:00 PM IST"
 
 
-def test_format_detected() -> None:
-    prompt_loc = "📍 Now share the exact location of the problem using the button below."
-    confident_text = bot_messages.format_detected("Potholes & Road Damage", confident=True)
-    assert "🔎 Detected: Potholes & Road Damage" in confident_text
-    assert prompt_loc in confident_text
-    assert "not fully sure" not in confident_text
-    assert "%" not in confident_text
-
-    not_confident_text = bot_messages.format_detected(
-        "Potholes & Road Damage", confident=False
+def test_format_understood_photo_and_text_with_department() -> None:
+    photo_ok = bot_messages.format_photo_understood(
+        "Potholes & Road Damage",
+        department="Public Works Department",
+        confident=True,
     )
-    assert "🔎 Detected: Potholes & Road Damage" in not_confident_text
-    assert "not fully sure, so an official will double-check it for you." in not_confident_text
-    assert prompt_loc in not_confident_text
-    assert "%" not in not_confident_text
+    assert "✅ <b>Photo understood</b>  ●○○○" in photo_ok
+    assert "Category: <b>Potholes &amp; Road Damage</b>" in photo_ok
+    assert "Handled by: Public Works Department" in photo_ok
+    assert "not fully sure" not in photo_ok
+    assert "%" not in photo_ok
+
+    text_uncertain = bot_messages.format_text_understood(
+        "Streetlight",
+        department="Electrical Department",
+        confident=False,
+    )
+    assert "✅ <b>Message understood</b>  ●○○○" in text_uncertain
+    assert "Category: <b>Streetlight</b>" in text_uncertain
+    assert "Handled by: Electrical Department" in text_uncertain
+    assert "not fully sure, so an official will double-check it for you." in text_uncertain
+    assert "%" not in text_uncertain
+
+    compat = bot_messages.format_detected("Solid Waste & Garbage", confident=True)
+    assert "✅ <b>Photo understood</b>  ●○○○" in compat
+    assert "Handled by: Sanitation" in compat
 
 
-def test_format_eta() -> None:
-    assert bot_messages.format_eta(1) == "about 1 hour"
-    assert bot_messages.format_eta(4) == "about 4 hours"
-    assert bot_messages.format_eta(24) == "1 day"
-    assert bot_messages.format_eta(48) == "2 days"
-    assert bot_messages.format_eta(72) == "3 days"
-    assert bot_messages.format_eta(168) == "7 days"
+def test_format_target_and_eta() -> None:
+    assert bot_messages.format_target(1) == "within 1 hour"
+    assert bot_messages.format_target(4) == "within 4 hours"
+    assert bot_messages.format_target(24) == "within 1 day"
+    assert bot_messages.format_target(48) == "within 2 days"
+    assert bot_messages.format_target(72) == "within 3 days"
+    assert bot_messages.format_target(168) == "within 7 days"
+    assert bot_messages.format_eta(4) == "within 4 hours"
 
 
-def test_format_summary() -> None:
+def test_format_summary_and_special_char_escaping() -> None:
     dt = datetime(2026, 11, 10, 6, 30, tzinfo=UTC)
 
-    # Without description and without photo
     s1 = bot_messages.format_summary(
         category="Potholes & Road Damage",
         location_text="Kegaon, Solapur North, Solapur",
@@ -93,42 +133,44 @@ def test_format_summary() -> None:
         has_photo=False,
         sla_hours=48,
     )
-    assert "📝 Please review your complaint" in s1
-    assert "🗂 Category: Potholes & Road Damage" in s1
+    assert "🧾 <b>Review your report</b>  ●●●●" in s1
+    assert "🗂 Category: <b>Potholes &amp; Road Damage</b>" in s1
     assert "📍 Location: Kegaon, Solapur North, Solapur" in s1
+    assert "📷 Photo: None" in s1
+    assert "💬 Note: None" in s1
     assert bot_messages.format_ist(dt) in s1
-    assert "⏳ Estimated time: 2 days" in s1
-    assert "Details" not in s1
-    assert "Photo" not in s1
-    assert "Target" not in s1
-    assert "All correct? Tap Confirm & Submit." in s1
-    assert "Something wrong? Tap Cancel" in s1
-    assert "Change category" not in s1
+    assert "⏳ Target: within 2 days" in s1
 
-    # With description and with photo
+    special_note = "Broken pole <main> & gate_2 > east"
     s2 = bot_messages.format_summary(
         category="Solid Waste & Garbage",
-        location_text="Old Pune Naka",
+        location_text="Old <Pune> & Naka_1",
         when=dt,
-        description="Large garbage pile near main gate",
+        description=special_note,
         has_photo=True,
         sla_hours=24,
     )
-    assert "🗂 Category: Solid Waste & Garbage" in s2
-    assert "📍 Location: Old Pune Naka" in s2
-    assert bot_messages.format_ist(dt) in s2
-    assert "⏳ Estimated time: 1 day" in s2
-    assert "💬 Details: Large garbage pile near main gate" in s2
-    assert "📷 Photo: attached" in s2
-    assert "Target" not in s2
+    assert "🗂 Category: <b>Solid Waste &amp; Garbage</b>" in s2
+    assert "📍 Location: Old &lt;Pune&gt; &amp; Naka_1" in s2
+    assert "📷 Photo: Attached" in s2
+    assert "💬 Note: Broken pole &lt;main&gt; &amp; gate_2 &gt; east" in s2
+    assert "<main>" not in s2
+    assert "<Pune>" not in s2
+    assert "⏳ Target: within 1 day" in s2
 
 
 def test_format_submitted() -> None:
     code = "GRV-2026-AB12"
-    submitted = bot_messages.format_submitted(code)
-    assert code in submitted
-    assert "🎫 Your grievance code:" in submitted
-    assert "Track Complaint" in submitted
+    submitted = bot_messages.format_submitted(
+        code,
+        department="Electrical Department",
+        sla_hours=4,
+    )
+    assert "🎉 <b>Report submitted</b>" in submitted
+    assert f"🎫 Tracking ID: <b>{code}</b>" in submitted
+    assert "🏢 Department: Electrical Department" in submitted
+    assert "⏳ Target: within 4 hours" in submitted
+    assert "📌 Status: Submitted" in submitted
 
 
 def test_format_completion() -> None:
@@ -136,9 +178,11 @@ def test_format_completion() -> None:
     category = "Streetlight"
     note = "Replaced bulb on pole 14"
     completion = bot_messages.format_completion(code, category, note)
-    assert code in completion
-    assert category in completion
-    assert note in completion
+    assert "Good news! Your complaint has been resolved." in completion
+    assert f"Code: {code}" in completion
+    assert f"Category: {category}" in completion
+    assert f"Note from the field team: {note}" in completion
+    assert "<b>" not in completion
 
 
 def test_format_status() -> None:
@@ -151,8 +195,11 @@ def test_format_status() -> None:
         resolved_at=datetime(2026, 11, 11, 8, 30, tzinfo=UTC),
     )
     text_completed = bot_messages.format_status(completed_complaint)
-    assert "Status: Completed" in text_completed
-    assert "✅ Submitted → ✅ In-Progress → ✅ Completed" in text_completed
+    assert "📌 Status: Completed" in text_completed
+    assert "🟡 Submitted → 🔵 In Progress → 🟢 Completed" in text_completed
+    assert "▲" in text_completed
+    assert "Reported:" in text_completed
+    assert "Target:" in text_completed
     assert "Resolved:" in text_completed
 
     in_progress_complaint = SimpleNamespace(
@@ -164,8 +211,10 @@ def test_format_status() -> None:
         resolved_at=None,
     )
     text_in_progress = bot_messages.format_status(in_progress_complaint)
-    assert "Status: In-Progress" in text_in_progress
-    assert "✅ Submitted → 🟡 In-Progress → ⚪ Completed" in text_in_progress
+    assert "📌 Status: In-Progress" in text_in_progress
+    assert "🟡 Submitted → 🔵 In Progress → 🟢 Completed" in text_in_progress
+    assert "Potholes &amp; Road Damage" in text_in_progress
+    assert "▲" in text_in_progress
     assert "Resolved:" not in text_in_progress
 
     submitted_complaint = SimpleNamespace(
@@ -177,15 +226,16 @@ def test_format_status() -> None:
         resolved_at=None,
     )
     text_submitted = bot_messages.format_status(submitted_complaint)
-    assert "Status: Submitted" in text_submitted
-    assert "🟢 Submitted → ⚪ In-Progress → ⚪ Completed" in text_submitted
+    assert "📌 Status: Submitted" in text_submitted
+    assert "🟡 Submitted → 🔵 In Progress → 🟢 Completed" in text_submitted
+    assert "▲" in text_submitted
     assert "Resolved:" not in text_submitted
 
 
 def test_format_my_complaints() -> None:
-    assert bot_messages.format_my_complaints([]) == (
-        "📭 You have not submitted any complaints yet. Tap Lodge Complaint to report a problem."
-    )
+    empty_text = bot_messages.format_my_complaints([])
+    assert "not submitted any reports yet" in empty_text
+    assert "Report a Problem" in empty_text
 
     complaints = [
         SimpleNamespace(
@@ -200,24 +250,111 @@ def test_format_my_complaints() -> None:
         ),
     ]
     text = bot_messages.format_my_complaints(complaints)
-    assert "1. GRV-2026-0001\n   Potholes & Road Damage - In-Progress" in text
-    assert "2. GRV-2026-0002\n   Solid Waste & Garbage - Submitted" in text
+    assert "📋 <b>Your reports (2)</b>" in text
+    assert "🔵 <b>GRV-2026-0001</b> — Potholes &amp; Road Damage" in text
+    assert "🟡 <b>GRV-2026-0002</b> — Solid Waste &amp; Garbage" in text
 
 
 def test_keyboards_callback_data_and_structure() -> None:
-    sum_kb = bot_messages.summary_keyboard()
+    inline_keyboards = [
+        bot_messages.welcome_keyboard(),
+        bot_messages.cancel_keyboard(),
+        bot_messages.photo_understood_keyboard(),
+        bot_messages.retry_photo_keyboard(),
+        bot_messages.text_understood_keyboard(),
+        bot_messages.out_of_scope_keyboard(),
+        bot_messages.evidence_keyboard(),
+        bot_messages.summary_keyboard(),
+        bot_messages.receipt_keyboard("GRV-2026-AB12"),
+    ]
+    for kb in inline_keyboards:
+        for row in kb["inline_keyboard"]:
+            for button in row:
+                cb_data = button["callback_data"]
+                assert len(cb_data.encode("utf-8")) <= 64
 
-    for row in sum_kb["inline_keyboard"]:
-        for button in row:
-            cb_data = button["callback_data"]
-            assert len(cb_data.encode("utf-8")) <= 64
+    assert [
+        (b["text"], b["callback_data"])
+        for row in bot_messages.welcome_keyboard()["inline_keyboard"]
+        for b in row
+    ] == [
+        ("📝 Report a Problem", "menu:new"),
+        ("🔎 Track", "menu:track"),
+        ("📋 My Reports", "menu:mine"),
+    ]
 
-    sum_rows = sum_kb["inline_keyboard"]
-    assert len(sum_rows) == 1
-    assert len(sum_rows[0]) == 2
-    assert [b["callback_data"] for b in sum_rows[0]] == ["sub:yes", "sub:no"]
-    assert sum_rows[0][0]["text"] == "Confirm & Submit"
-    assert sum_rows[0][1]["text"] == "Cancel"
+    assert [
+        (b["text"], b["callback_data"])
+        for row in bot_messages.cancel_keyboard()["inline_keyboard"]
+        for b in row
+    ] == [("✖ Cancel", "flow:cancel")]
+
+    assert [
+        (b["text"], b["callback_data"])
+        for row in bot_messages.photo_understood_keyboard()["inline_keyboard"]
+        for b in row
+    ] == [
+        ("✅ Yes, that's right", "flow:confirm"),
+        ("🔁 Send another photo", "flow:retry_photo"),
+    ]
+
+    assert [
+        (b["text"], b["callback_data"])
+        for row in bot_messages.retry_photo_keyboard()["inline_keyboard"]
+        for b in row
+    ] == [
+        ("🔁 Try again", "flow:retry_photo"),
+        ("✖ Cancel", "flow:cancel"),
+    ]
+
+    assert [
+        (b["text"], b["callback_data"])
+        for row in bot_messages.text_understood_keyboard()["inline_keyboard"]
+        for b in row
+    ] == [
+        ("✅ Yes, that's right", "flow:confirm"),
+        ("✍️ Rewrite message", "flow:rewrite"),
+    ]
+
+    assert [
+        (b["text"], b["callback_data"])
+        for row in bot_messages.out_of_scope_keyboard()["inline_keyboard"]
+        for b in row
+    ] == [
+        ("✍️ Describe again", "flow:retry_text"),
+        ("✖ Cancel", "flow:cancel"),
+    ]
+
+    assert [
+        (b["text"], b["callback_data"])
+        for row in bot_messages.evidence_keyboard()["inline_keyboard"]
+        for b in row
+    ] == [
+        ("📷 Add photo", "evi:add"),
+        ("Skip ➜", "evi:skip"),
+    ]
+
+    assert [
+        (b["text"], b["callback_data"])
+        for row in bot_messages.summary_keyboard()["inline_keyboard"]
+        for b in row
+    ] == [
+        ("✅ Submit", "sub:yes"),
+        ("✖ Cancel", "sub:no"),
+    ]
+
+    assert [
+        (b["text"], b["callback_data"])
+        for row in bot_messages.receipt_keyboard("GRV-2026-AB12")["inline_keyboard"]
+        for b in row
+    ] == [
+        ("🔎 Track this report", "trk:GRV-2026-AB12"),
+        ("📝 Report another", "menu:new"),
+    ]
+
+    loc_kb = bot_messages.location_reply_keyboard()
+    assert loc_kb["keyboard"][0][0] == {"text": "📍 Share location", "request_location": True}
+    assert loc_kb["keyboard"][1][0] == {"text": "✖ Cancel"}
 
 
 def test_telegram_client_get_me() -> None:

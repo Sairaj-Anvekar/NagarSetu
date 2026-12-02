@@ -1,15 +1,19 @@
 from __future__ import annotations
 
+import html
 from datetime import UTC, datetime, timedelta, timezone
 from types import SimpleNamespace
 from typing import Any
 
+from app.core.categories import CATEGORIES
 from app.services.telegram_api import inline_keyboard, main_menu_keyboard
 
 __all__ = [
     "IST",
+    "PARSE_MODE",
     "HELP_TEXT",
     "MSG_ASK_EVIDENCE",
+    "MSG_ASK_LOCATION",
     "MSG_CANCELLED",
     "MSG_EVIDENCE_REMINDER",
     "MSG_EXPIRED",
@@ -19,6 +23,7 @@ __all__ = [
     "MSG_LOCATION_NOT_EXPECTED",
     "MSG_LOCATION_RECEIVED",
     "MSG_NEW_REPORT",
+    "MSG_OUTSIDE_SERVICE_AREA",
     "MSG_PHOTO_DOWNLOAD_FAILED",
     "MSG_PHOTO_TOO_LARGE",
     "MSG_SAVE_FAILED",
@@ -30,120 +35,187 @@ __all__ = [
     "MSG_TRACK_PROMPT",
     "MSG_USE_BUTTONS",
     "WELCOME_TEXT",
+    "cancel_keyboard",
+    "category_meta",
+    "escape_text",
     "evidence_keyboard",
     "format_completion",
     "format_detected",
     "format_eta",
     "format_ist",
     "format_my_complaints",
+    "format_photo_understood",
     "format_status",
     "format_submitted",
     "format_summary",
+    "format_target",
+    "format_text_understood",
+    "location_reply_keyboard",
     "main_menu_keyboard",
+    "out_of_scope_keyboard",
+    "photo_understood_keyboard",
+    "receipt_keyboard",
+    "retry_photo_keyboard",
     "summary_keyboard",
+    "text_understood_keyboard",
+    "welcome_keyboard",
 ]
 
 IST = timezone(timedelta(hours=5, minutes=30))
+PARSE_MODE = "HTML"
+
+_STATUS_DOTS = {
+    "Submitted": "🟡",
+    "In-Progress": "🔵",
+    "Completed": "🟢",
+}
+
+_TRACK_MARKERS = {
+    "Submitted": "     ▲",
+    "In-Progress": "                     ▲",
+    "Completed": "                                     ▲",
+}
 
 WELCOME_TEXT = (
-    "👋 Namaste! Welcome to the Solapur Municipal Corporation Grievance Bot.\n\n"
-    "Spotted a garbage pile, a broken streetlight or a pothole? "
-    "Tell me, and I will send it straight to the right department.\n\n"
-    "Choose an option below to get started."
+    "🏛 <b>NagarSetu</b>\n"
+    "Solapur's Smart Civic Grievance Desk\n\n"
+    "Spotted garbage, potholes, waterlogging, or a broken streetlight?\n"
+    "Send a photo or short description and I'll route it straight to the right department."
 )
 
 HELP_TEXT = (
-    "ℹ️ How I can help\n\n"
-    "📝 Lodge Complaint - report a civic problem\n"
-    "🔎 Track Complaint - check progress with your grievance code\n"
-    "📋 My Complaints - see your recent complaints\n\n"
-    "Shortcuts: /new, /status CODE, /mycomplaints, /cancel"
+    "ℹ️ <b>How NagarSetu helps</b>\n\n"
+    "📝 <b>Report a Problem</b> — submit a civic issue\n"
+    "🔎 <b>Track</b> — check status with your tracking ID\n"
+    "📋 <b>My Reports</b> — view your recent reports\n\n"
+    "Commands: /new, /status CODE, /mycomplaints, /cancel"
 )
 
 MSG_NEW_REPORT = (
-    "📸 Send me a photo of the problem, or describe it in a few words.\n\n"
-    "Tip: a short caption on your photo helps me choose the right category."
+    "📝 <b>New Report</b>  ●○○○\n\n"
+    "Send a <b>photo</b> for:\n"
+    "• Garbage · Potholes · Waterlogging\n\n"
+    "Or send a <b>message</b> for:\n"
+    "• Streetlight · Encroachment · Stray animals"
 )
 
-MSG_TRACK_PROMPT = "🔎 Send me your grievance code, for example GRV-2026-AB12."
+MSG_TRACK_PROMPT = "🔎 Send me your tracking ID, for example <b>GRV-2026-AB12</b>."
 
-MSG_ASK_EVIDENCE = "Want to add a supporting photo? It helps the worker. You can skip."
+MSG_ASK_EVIDENCE = (
+    "📸 <b>Add a photo?</b>  ●●○○\n\n"
+    "A supporting photo helps the field team locate and resolve the problem faster, "
+    "or you can skip."
+)
 
-MSG_EVIDENCE_REMINDER = "Send a photo or press Skip"
+MSG_EVIDENCE_REMINDER = (
+    "📸 <b>Add a photo?</b>  ●●○○\n\n"
+    "Please send a photo now, or tap <b>Skip ➜</b>."
+)
+
+MSG_ASK_LOCATION = (
+    "📍 <b>Where is it?</b>  ●●●○\n\n"
+    "Share the location using the <b>📍 Share location</b> button below, or tap <b>✖ Cancel</b>."
+)
 
 MSG_LOCATION_RECEIVED = "📍 Got it! Location saved."
 
-MSG_EXPIRED = (
-    "⌛ This request timed out after 20 minutes of inactivity. "
-    "Tap Lodge Complaint to start again."
+MSG_OUTSIDE_SERVICE_AREA = (
+    "🗺 That spot is outside our service area. Please share a location inside Solapur."
 )
 
-MSG_USE_BUTTONS = "👆 Please use the buttons above, or send /cancel to stop."
+MSG_EXPIRED = (
+    "⏱ <b>Report timed out</b>\n"
+    "Nothing was saved. Tap Report a Problem to start again."
+)
+
+MSG_USE_BUTTONS = "👆 Please use the buttons, or send a photo or text."
 
 MSG_CANCELLED = (
-    "🛑 Cancelled. Tap Lodge Complaint whenever you want to report a problem."
+    "🛑 <b>Cancelled</b>\n"
+    "Nothing was saved."
 )
 
 MSG_PHOTO_DOWNLOAD_FAILED = (
-    "⚠️ I could not download your photo. Please try sending it again."
+    "⚠️ I couldn't download your photo. Please try sending it again."
 )
 
 MSG_PHOTO_TOO_LARGE = "⚠️ That photo is too large. Please send a smaller one."
 
 MSG_IMAGE_REJECTED = (
-    "🚫 I cannot accept this image. Please send a different photo of the problem."
+    "📷 <b>Hmm, I can't see the problem clearly</b>\n\n"
+    "Please send a clear photo showing the civic issue."
 )
 
 MSG_IMAGE_UNCLEAR = (
-    "Unable to process this image. Please retake the photo or re-upload a clear image."
+    "📷 <b>Hmm, I can't see the problem clearly</b>\n\n"
+    "Try moving a little closer in good lighting and keep the issue centered in the frame."
 )
 
 MSG_STORAGE_DOWN = (
-    "⚠️ Photo storage is busy right now. Please try again in a few minutes."
+    "⚠️ Photo storage is busy right now. Please try again in a minute."
 )
 
 MSG_TEXT_TOO_SHORT = (
-    "✏️ Please describe the problem in a few words (at least 5 characters)."
+    "✏️ Please describe the problem in a few more words (at least 5 characters)."
 )
 
 MSG_TEXT_OUT_OF_SCOPE = (
-    "I couldn't match this to a streetlight, encroachment or stray animal issue. "
-    "For garbage, potholes or waterlogging, please send a photo. Or describe the problem again."
+    "🤔 <b>I couldn't match that</b>\n\n"
+    "Messages can be used for:\n"
+    "• Broken streetlights\n"
+    "• Illegal encroachment\n"
+    "• Stray animals &amp; pest issues\n\n"
+    "For garbage, potholes or waterlogging, please send a photo."
 )
 
 MSG_SAVE_FAILED = (
-    "⚠️ Sorry, I could not save your complaint just now. "
-    "Please tap Confirm & Submit again in a moment."
+    "⚠️ Something went wrong on our side while saving. "
+    "Please tap <b>✅ Submit</b> again in a minute."
 )
 
 MSG_STATUS_USAGE = (
-    "🔎 Send /status followed by your grievance code, "
+    "🔎 Send /status followed by your tracking ID, "
     "for example /status GRV-2026-AB12."
 )
 
 MSG_STATUS_NOT_FOUND = (
-    "I could not find a complaint with that code on your account. "
-    "Please check the code and try again."
+    "🔎 I couldn't find a report with that tracking ID on your account. "
+    "Please check the ID and try again."
 )
 
-MSG_GENERIC_ERROR = "⚠️ Something went wrong on my side. Please try again."
+MSG_GENERIC_ERROR = "⚠️ Something went wrong on our side. Please try again in a minute."
 
 MSG_LOCATION_NOT_EXPECTED = (
-    "📍 Please share the location using the button below, or the paperclip menu."
+    "📍 <b>Where is it?</b>  ●●●○\n\n"
+    "Please share the location using <b>📍 Share location</b> below, "
+    "or tap <b>✖ Cancel</b>."
 )
+
+
+def escape_text(text: str) -> str:
+    """Escape HTML special characters in user-provided text (<, >, &)."""
+    return html.escape(text, quote=False)
+
+
+def category_meta(category: str) -> tuple[str, int]:
+    """Return (department_name, sla_hours) from the category table."""
+    info = CATEGORIES.get(category)
+    if info is None:
+        return ("Municipal Department", 48)
+    return (info.department_name, info.sla_hours)
+
+
+def format_target(hours: int) -> str:
+    if hours < 24:
+        return "within 1 hour" if hours == 1 else f"within {hours} hours"
+    if hours % 24 == 0:
+        days = hours // 24
+        return "within 1 day" if days == 1 else f"within {days} days"
+    return f"within {hours} hours"
 
 
 def format_eta(hours: int) -> str:
-    if hours < 24:
-        if hours == 1:
-            return "about 1 hour"
-        return f"about {hours} hours"
-    if hours % 24 == 0:
-        days = hours // 24
-        if days == 1:
-            return "1 day"
-        return f"{days} days"
-    return f"{hours} hours"
+    return format_target(hours)
 
 
 def format_ist(dt: datetime) -> str:
@@ -153,12 +225,45 @@ def format_ist(dt: datetime) -> str:
     return dt_ist.strftime("%d %b %Y, %I:%M %p") + " IST"
 
 
-def format_detected(category: str, confident: bool) -> str:
-    msg = f"🔎 Detected: {category}"
+def _format_understood(
+    header: str,
+    category: str,
+    department: str | None,
+    confident: bool,
+) -> str:
+    dept = department or category_meta(category)[0]
+    msg = (
+        f"✅ <b>{header}</b>  ●○○○\n\n"
+        f"Category: <b>{escape_text(category)}</b>\n"
+        f"Handled by: {escape_text(dept)}"
+    )
     if not confident:
-        msg += "\n\nI am not fully sure, so an official will double-check it for you."
-    msg += "\n\n📍 Now share the exact location of the problem using the button below."
+        msg += "\n\n<i>I'm not fully sure, so an official will double-check it for you.</i>"
     return msg
+
+
+def format_photo_understood(
+    category: str,
+    department: str | None = None,
+    confident: bool = True,
+) -> str:
+    return _format_understood("Photo understood", category, department, confident)
+
+
+def format_text_understood(
+    category: str,
+    department: str | None = None,
+    confident: bool = True,
+) -> str:
+    return _format_understood("Message understood", category, department, confident)
+
+
+def format_detected(
+    category: str,
+    confident: bool = True,
+    department: str | None = None,
+) -> str:
+    return format_photo_understood(category, department=department, confident=confident)
 
 
 def format_summary(
@@ -170,38 +275,42 @@ def format_summary(
     sla_hours: int,
     supporting_photo: bool | None = None,
 ) -> str:
-    msg = (
-        "📝 Please review your complaint\n\n"
-        f"🗂 Category: {category}\n"
-        f"📍 Location: {location_text}\n"
-        f"🕒 Date: {format_ist(when)}"
-    )
-    if description and description.strip():
-        msg += f"\n💬 Details: {description.strip()[:200]}"
     if supporting_photo is not None:
-        if supporting_photo:
-            msg += "\n📷 Supporting photo: attached"
-        else:
-            msg += "\n📷 Supporting photo: none"
-    elif has_photo:
-        msg += "\n📷 Photo: attached"
-    msg += f"\n⏳ Estimated time: {format_eta(sla_hours)}"
-    msg += (
-        "\n\nAll correct? Tap Confirm & Submit.\n"
-        "Something wrong? Tap Cancel and start again.\n"
-        "Want to add details? Just type a short note."
+        photo_status = "Attached" if supporting_photo else "None"
+    else:
+        photo_status = "Attached" if has_photo else "None"
+
+    note_text = (
+        escape_text(description.strip()[:200])
+        if description and description.strip()
+        else "None"
     )
-    return msg
 
-
-def format_submitted(code: str) -> str:
     return (
-        "✅ Complaint registered!\n\n"
-        "🎫 Your grievance code:\n"
-        f"{code}\n\n"
-        "Save this code to track your complaint. "
-        "You can send it to me any time, or tap Track Complaint.\n\n"
-        "Thank you for helping keep Solapur clean and safe. 🙏"
+        "🧾 <b>Review your report</b>  ●●●●\n\n"
+        f"🗂 Category: <b>{escape_text(category)}</b>\n"
+        f"📍 Location: {escape_text(location_text)}\n"
+        f"📷 Photo: {photo_status}\n"
+        f"💬 Note: {note_text}\n"
+        f"🕒 Reported: {format_ist(when)}\n"
+        f"⏳ Target: {format_target(sla_hours)}\n\n"
+        "Want to add a note? Send a short message before tapping <b>✅ Submit</b>."
+    )
+
+
+def format_submitted(
+    code: str,
+    department: str | None = None,
+    sla_hours: int | None = None,
+) -> str:
+    dept_line = escape_text(department) if department else "Municipal Department"
+    target_line = format_target(sla_hours) if sla_hours is not None else "within 48 hours"
+    return (
+        "🎉 <b>Report submitted</b>\n\n"
+        f"🎫 Tracking ID: <b>{escape_text(code)}</b>\n"
+        f"🏢 Department: {dept_line}\n"
+        f"⏳ Target: {target_line}\n"
+        "📌 Status: Submitted"
     )
 
 
@@ -217,21 +326,17 @@ def format_completion(code: str, category: str, note: str) -> str:
 
 def format_status(complaint: SimpleNamespace | Any, now: Any = None) -> str:
     status_val = getattr(complaint.status, "value", complaint.status)
-    if status_val == "In-Progress":
-        progress = "✅ Submitted → 🟡 In-Progress → ⚪ Completed"
-    elif status_val == "Completed":
-        progress = "✅ Submitted → ✅ In-Progress → ✅ Completed"
-    else:
-        progress = "🟢 Submitted → ⚪ In-Progress → ⚪ Completed"
+    marker = _TRACK_MARKERS.get(status_val, _TRACK_MARKERS["Submitted"])
+    progress = f"🟡 Submitted → 🔵 In Progress → 🟢 Completed\n{marker}"
 
     lines = [
-        f"🎫 Complaint {complaint.tracking_code}",
-        f"🗂 Category: {complaint.category}",
-        f"📌 Status: {status_val}",
+        f"🔎 <b>Report {escape_text(complaint.tracking_code)}</b>",
         progress,
         "",
-        f"🕒 Submitted: {format_ist(complaint.created_at)}",
-        f"⏳ Expected by: {format_ist(complaint.sla_deadline)}",
+        f"🗂 Category: {escape_text(complaint.category)}",
+        f"📌 Status: {escape_text(status_val)}",
+        f"🕒 Reported: {format_ist(complaint.created_at)}",
+        f"⏳ Target: {format_ist(complaint.sla_deadline)}",
     ]
     if status_val == "Completed" and getattr(complaint, "resolved_at", None):
         lines.append(f"✅ Resolved: {format_ist(complaint.resolved_at)}")
@@ -241,20 +346,66 @@ def format_status(complaint: SimpleNamespace | Any, now: Any = None) -> str:
 def format_my_complaints(complaints: list[SimpleNamespace | Any]) -> str:
     if not complaints:
         return (
-            "📭 You have not submitted any complaints yet. "
-            "Tap Lodge Complaint to report a problem."
+            "📭 You have not submitted any reports yet. "
+            "Tap <b>Report a Problem</b> to start."
         )
     items = []
-    for i, c in enumerate(complaints, start=1):
+    for c in complaints:
         status_val = getattr(c.status, "value", c.status)
-        items.append(f"{i}. {c.tracking_code}\n   {c.category} - {status_val}")
-    return "📋 Your recent complaints\n\n" + "\n\n".join(items)
+        dot = _STATUS_DOTS.get(status_val, "🟡")
+        items.append(
+            f"{dot} <b>{escape_text(c.tracking_code)}</b> — {escape_text(c.category)}"
+        )
+    return f"📋 <b>Your reports ({len(complaints)})</b>\n\n" + "\n".join(items)
 
 
-def summary_keyboard() -> dict:
+def welcome_keyboard() -> dict:
     return inline_keyboard(
         [
-            [("Confirm & Submit", "sub:yes"), ("Cancel", "sub:no")],
+            [("📝 Report a Problem", "menu:new")],
+            [("🔎 Track", "menu:track"), ("📋 My Reports", "menu:mine")],
+        ]
+    )
+
+
+def cancel_keyboard() -> dict:
+    return inline_keyboard(
+        [
+            [("✖ Cancel", "flow:cancel")],
+        ]
+    )
+
+
+def photo_understood_keyboard() -> dict:
+    return inline_keyboard(
+        [
+            [("✅ Yes, that's right", "flow:confirm")],
+            [("🔁 Send another photo", "flow:retry_photo")],
+        ]
+    )
+
+
+def retry_photo_keyboard() -> dict:
+    return inline_keyboard(
+        [
+            [("🔁 Try again", "flow:retry_photo"), ("✖ Cancel", "flow:cancel")],
+        ]
+    )
+
+
+def text_understood_keyboard() -> dict:
+    return inline_keyboard(
+        [
+            [("✅ Yes, that's right", "flow:confirm")],
+            [("✍️ Rewrite message", "flow:rewrite")],
+        ]
+    )
+
+
+def out_of_scope_keyboard() -> dict:
+    return inline_keyboard(
+        [
+            [("✍️ Describe again", "flow:retry_text"), ("✖ Cancel", "flow:cancel")],
         ]
     )
 
@@ -262,6 +413,34 @@ def summary_keyboard() -> dict:
 def evidence_keyboard() -> dict:
     return inline_keyboard(
         [
-            [("📷 Add photo", "evi:add"), ("Skip", "evi:skip")],
+            [("📷 Add photo", "evi:add"), ("Skip ➜", "evi:skip")],
+        ]
+    )
+
+
+def location_reply_keyboard() -> dict:
+    return {
+        "keyboard": [
+            [{"text": "📍 Share location", "request_location": True}],
+            [{"text": "✖ Cancel"}],
+        ],
+        "resize_keyboard": True,
+        "one_time_keyboard": True,
+    }
+
+
+def summary_keyboard() -> dict:
+    return inline_keyboard(
+        [
+            [("✅ Submit", "sub:yes"), ("✖ Cancel", "sub:no")],
+        ]
+    )
+
+
+def receipt_keyboard(code: str) -> dict:
+    return inline_keyboard(
+        [
+            [("🔎 Track this report", f"trk:{code}")],
+            [("📝 Report another", "menu:new")],
         ]
     )

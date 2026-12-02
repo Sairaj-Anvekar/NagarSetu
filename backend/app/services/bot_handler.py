@@ -28,7 +28,6 @@ from app.services.telegram_api import (
     Incoming,
     TelegramClient,
     TelegramError,
-    location_keyboard,
     main_menu_keyboard,
 )
 
@@ -108,12 +107,14 @@ def _intent(inc: Incoming) -> str | None:
         return "help"
 
     cf = raw.casefold()
-    if cf == "lodge complaint":
+    if cf in ("lodge complaint", "📝 report a problem", "report a problem"):
         return "new"
-    if cf == "track complaint":
+    if cf in ("track complaint", "🔎 track", "track"):
         return "track"
-    if cf == "my complaints":
+    if cf in ("my complaints", "📋 my reports", "my reports"):
         return "mine"
+    if cf in ("✖ cancel", "cancel"):
+        return "cancel"
 
     return None
 
@@ -156,6 +157,37 @@ def _describe_location(db: Session, latitude: float, longitude: float) -> str:
         return "Pinned location"
 
 
+def _category_details(category: str) -> tuple[str, int]:
+    if category in CATEGORIES:
+        info = CATEGORIES[category]
+        return info.department_name, info.sla_hours
+    return bot_messages.category_meta(category)
+
+
+def _delete_session_image(session: dict[str, Any] | None) -> None:
+    if session and session.get("image_key"):
+        try:
+            storage_service.get_storage().delete_object(session["image_key"])
+        except Exception:
+            pass
+        session["image_key"] = None
+
+
+def _reset_to_awaiting_input(session: dict[str, Any]) -> None:
+    _delete_session_image(session)
+    session["state"] = session_service.State.AWAITING_INPUT.value
+    session["input_type"] = None
+    session["category"] = None
+    session["confidence"] = None
+    session["source"] = None
+    session["description"] = None
+    session["latitude"] = None
+    session["longitude"] = None
+    session["address"] = None
+    session["needs_review"] = False
+    session["evidence_photo_file_id"] = None
+
+
 def _show_summary(
     client: TelegramClient,
     chat_id: int,
@@ -166,7 +198,7 @@ def _show_summary(
     address = session.get("address") or "Pinned location"
     description = session.get("description")
     has_photo = bool(session.get("image_key"))
-    sla_hours = CATEGORIES[category].sla_hours if category in CATEGORIES else 48
+    _, sla_hours = _category_details(category)
 
     supporting_photo: bool | None = None
     if session.get("source") == "text":
@@ -291,13 +323,18 @@ def _submit(
         _say(client, inc.chat_id, bot_messages.MSG_SAVE_FAILED)
         return
 
+    dept, sla_hours = _category_details(category)
     session_service.delete_session(inc.chat_id)
     _strip_buttons(client, inc)
     _say(
         client,
         inc.chat_id,
-        bot_messages.format_submitted(complaint.tracking_code),
-        markup=main_menu_keyboard(),
+        bot_messages.format_submitted(
+            complaint.tracking_code,
+            department=dept,
+            sla_hours=sla_hours,
+        ),
+        markup=bot_messages.receipt_keyboard(complaint.tracking_code),
     )
 
 
@@ -309,6 +346,76 @@ def _handle_callback(
     commit: Any,
 ) -> None:
     session = session_service.load_session(inc.chat_id)
+    data = inc.callback_data or ""
+
+    if data == "menu:new":
+        _strip_buttons(client, inc)
+        _discard(inc.chat_id, session)
+        fresh = session_service.new_session()
+        session_service.save_session(inc.chat_id, fresh)
+        _say(
+            client,
+            inc.chat_id,
+            bot_messages.MSG_NEW_REPORT,
+            markup=bot_messages.cancel_keyboard(),
+        )
+        return
+
+    if data == "menu:track":
+        _say(client, inc.chat_id, bot_messages.MSG_TRACK_PROMPT)
+        return
+
+    if data == "menu:mine":
+        citizen = citizen_service.get_or_create_citizen(
+            db, inc.chat_id, inc.username, inc.first_name
+        )
+        recent = citizen_service.list_recent_complaints(
+            db, citizen.id, limit=5
+        )
+        _say(
+            client,
+            inc.chat_id,
+            bot_messages.format_my_complaints(recent),
+        )
+        return
+
+    if data.startswith("trk:"):
+        raw_code = data[4:].strip()
+        if not raw_code:
+            _say(client, inc.chat_id, bot_messages.MSG_TRACK_PROMPT)
+            return
+        _reply_status(db, client, inc, raw_code, now)
+        return
+
+    if data == "flow:cancel":
+        _strip_buttons(client, inc)
+        _discard(inc.chat_id, session)
+        _say(
+            client,
+            inc.chat_id,
+            bot_messages.MSG_CANCELLED,
+            markup=main_menu_keyboard(),
+        )
+        return
+
+    if data in ("flow:retry_photo", "flow:retry_text"):
+        _strip_buttons(client, inc)
+        if session is None or session.get("state") not in _VALID_STATES:
+            if session is not None:
+                _discard(inc.chat_id, session)
+            fresh = session_service.new_session()
+            session_service.save_session(inc.chat_id, fresh)
+        else:
+            _reset_to_awaiting_input(session)
+            session_service.save_session(inc.chat_id, session)
+        _say(
+            client,
+            inc.chat_id,
+            bot_messages.MSG_NEW_REPORT,
+            markup=bot_messages.cancel_keyboard(),
+        )
+        return
+
     if session is None or session.get("state") not in _VALID_STATES:
         if session is not None:
             _discard(inc.chat_id, session)
@@ -317,7 +424,46 @@ def _handle_callback(
         return
 
     state = session.get("state")
-    data = inc.callback_data or ""
+
+    if data == "flow:confirm":
+        if state == session_service.State.AWAITING_LOCATION:
+            _strip_buttons(client, inc)
+            _say(
+                client,
+                inc.chat_id,
+                bot_messages.MSG_ASK_LOCATION,
+                markup=bot_messages.location_reply_keyboard(),
+            )
+            return
+        if state == session_service.State.AWAITING_EVIDENCE:
+            _strip_buttons(client, inc)
+            _say(
+                client,
+                inc.chat_id,
+                bot_messages.MSG_ASK_EVIDENCE,
+                markup=bot_messages.evidence_keyboard(),
+            )
+            return
+        _say(client, inc.chat_id, bot_messages.MSG_USE_BUTTONS)
+        return
+
+    if data == "flow:rewrite":
+        if state not in (
+            session_service.State.AWAITING_EVIDENCE,
+            session_service.State.AWAITING_INPUT,
+        ):
+            _say(client, inc.chat_id, bot_messages.MSG_USE_BUTTONS)
+            return
+        _strip_buttons(client, inc)
+        _reset_to_awaiting_input(session)
+        session_service.save_session(inc.chat_id, session)
+        _say(
+            client,
+            inc.chat_id,
+            bot_messages.MSG_NEW_REPORT,
+            markup=bot_messages.cancel_keyboard(),
+        )
+        return
 
     if data == "sub:yes":
         if state != session_service.State.SUMMARY:
@@ -344,7 +490,7 @@ def _handle_callback(
         if state != session_service.State.AWAITING_EVIDENCE:
             _say(client, inc.chat_id, bot_messages.MSG_USE_BUTTONS)
             return
-        _say(client, inc.chat_id, "Send the photo now.")
+        _say(client, inc.chat_id, "📷 Please send the photo now.")
         return
 
     if data == "evi:skip":
@@ -357,8 +503,8 @@ def _handle_callback(
         _say(
             client,
             inc.chat_id,
-            "📍 Now share the exact location of the problem using the button below.",
-            markup=location_keyboard("Share my location"),
+            bot_messages.MSG_ASK_LOCATION,
+            markup=bot_messages.location_reply_keyboard(),
         )
         return
 
@@ -417,8 +563,8 @@ def _handle_message_in_state(
             _say(
                 client,
                 inc.chat_id,
-                "📍 Now share the exact location of the problem using the button below.",
-                markup=location_keyboard("Share my location"),
+                bot_messages.MSG_ASK_LOCATION,
+                markup=bot_messages.location_reply_keyboard(),
             )
             return
 
@@ -438,7 +584,7 @@ def _handle_message_in_state(
             client,
             inc.chat_id,
             bot_messages.MSG_LOCATION_NOT_EXPECTED,
-            markup=location_keyboard("Share my location"),
+            markup=bot_messages.location_reply_keyboard(),
         )
         return
 
@@ -481,7 +627,12 @@ def _handle_new_input(
             inc.photo_file_size is not None
             and inc.photo_file_size > settings.max_upload_bytes
         ):
-            _say(client, inc.chat_id, bot_messages.MSG_PHOTO_TOO_LARGE)
+            _say(
+                client,
+                inc.chat_id,
+                bot_messages.MSG_PHOTO_TOO_LARGE,
+                markup=bot_messages.retry_photo_keyboard(),
+            )
             return
 
         try:
@@ -490,9 +641,19 @@ def _handle_new_input(
             )
         except TelegramError as exc:
             if "too large" in str(exc).lower():
-                _say(client, inc.chat_id, bot_messages.MSG_PHOTO_TOO_LARGE)
+                _say(
+                    client,
+                    inc.chat_id,
+                    bot_messages.MSG_PHOTO_TOO_LARGE,
+                    markup=bot_messages.retry_photo_keyboard(),
+                )
             else:
-                _say(client, inc.chat_id, bot_messages.MSG_PHOTO_DOWNLOAD_FAILED)
+                _say(
+                    client,
+                    inc.chat_id,
+                    bot_messages.MSG_PHOTO_DOWNLOAD_FAILED,
+                    markup=bot_messages.retry_photo_keyboard(),
+                )
             return
 
         try:
@@ -500,29 +661,39 @@ def _handle_new_input(
                 data, max_bytes=settings.max_upload_bytes
             )
         except image_service.ImageRejected as exc:
-            _say(client, inc.chat_id, str(exc))
+            _say(
+                client,
+                inc.chat_id,
+                str(exc),
+                markup=bot_messages.retry_photo_keyboard(),
+            )
             return
 
         verdict = nsfw_check_service.check_image(data)
         if not verdict.allowed:
-            _say(client, inc.chat_id, bot_messages.MSG_IMAGE_REJECTED)
+            _say(
+                client,
+                inc.chat_id,
+                bot_messages.MSG_IMAGE_REJECTED,
+                markup=bot_messages.retry_photo_keyboard(),
+            )
             return
 
         try:
             prediction = classification_service.classify_image(data, hint=inc.caption)
         except classification_service.ImageNotAccepted:
-            _say(client, inc.chat_id, bot_messages.MSG_IMAGE_UNCLEAR)
+            _say(
+                client,
+                inc.chat_id,
+                bot_messages.MSG_IMAGE_UNCLEAR,
+                markup=bot_messages.retry_photo_keyboard(),
+            )
             return
 
         if session is None:
             session = session_service.new_session()
 
-        if session.get("image_key"):
-            try:
-                storage_service.get_storage().delete_object(session["image_key"])
-            except Exception:
-                pass
-            session["image_key"] = None
+        _delete_session_image(session)
 
         key = f"complaints/{uuid.uuid4()}/photo.{image.extension}"
         try:
@@ -548,15 +719,17 @@ def _handle_new_input(
         session["state"] = session_service.State.AWAITING_LOCATION.value
         session_service.save_session(inc.chat_id, session)
 
-        msg = bot_messages.format_detected(
+        dept, _ = _category_details(prediction.category)
+        msg = bot_messages.format_photo_understood(
             prediction.category,
-            classification_service.is_confident(prediction),
+            department=dept,
+            confident=classification_service.is_confident(prediction),
         )
         _say(
             client,
             inc.chat_id,
             msg,
-            markup=location_keyboard("Share my location"),
+            markup=bot_messages.photo_understood_keyboard(),
         )
     elif inc.text is not None:
         _typing(client, inc.chat_id)
@@ -568,21 +741,26 @@ def _handle_new_input(
         try:
             prediction = classification_service.classify_text(text)
             if getattr(prediction, "out_of_scope", False):
-                _say(client, inc.chat_id, bot_messages.MSG_TEXT_OUT_OF_SCOPE)
+                _say(
+                    client,
+                    inc.chat_id,
+                    bot_messages.MSG_TEXT_OUT_OF_SCOPE,
+                    markup=bot_messages.out_of_scope_keyboard(),
+                )
                 return
         except classification_service.TextOutOfScope:
-            _say(client, inc.chat_id, bot_messages.MSG_TEXT_OUT_OF_SCOPE)
+            _say(
+                client,
+                inc.chat_id,
+                bot_messages.MSG_TEXT_OUT_OF_SCOPE,
+                markup=bot_messages.out_of_scope_keyboard(),
+            )
             return
 
         if session is None:
             session = session_service.new_session()
 
-        if session.get("image_key"):
-            try:
-                storage_service.get_storage().delete_object(session["image_key"])
-            except Exception:
-                pass
-            session["image_key"] = None
+        _delete_session_image(session)
         session["description"] = text[:1000]
         session["input_type"] = "text"
         session["source"] = "text"
@@ -594,15 +772,17 @@ def _handle_new_input(
         session["state"] = session_service.State.AWAITING_EVIDENCE.value
         session_service.save_session(inc.chat_id, session)
 
-        msg = f"🔎 Detected: {prediction.category}"
-        if not classification_service.is_confident(prediction):
-            msg += "\n\nI am not fully sure, so an official will double-check it for you."
-        msg += f"\n\n{bot_messages.MSG_ASK_EVIDENCE}"
+        dept, _ = _category_details(prediction.category)
+        msg = bot_messages.format_text_understood(
+            prediction.category,
+            department=dept,
+            confident=classification_service.is_confident(prediction),
+        )
         _say(
             client,
             inc.chat_id,
             msg,
-            markup=bot_messages.evidence_keyboard(),
+            markup=bot_messages.text_understood_keyboard(),
         )
     else:
         return
@@ -640,7 +820,7 @@ def handle_update(
                 client,
                 inc.chat_id,
                 bot_messages.WELCOME_TEXT,
-                markup=main_menu_keyboard(),
+                markup=bot_messages.welcome_keyboard(),
             )
             return
 
@@ -648,7 +828,12 @@ def handle_update(
             _discard(inc.chat_id, session)
             fresh = session_service.new_session()
             session_service.save_session(inc.chat_id, fresh)
-            _say(client, inc.chat_id, bot_messages.MSG_NEW_REPORT)
+            _say(
+                client,
+                inc.chat_id,
+                bot_messages.MSG_NEW_REPORT,
+                markup=bot_messages.cancel_keyboard(),
+            )
             return
 
         if intent == "help":
