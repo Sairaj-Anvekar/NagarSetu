@@ -72,5 +72,56 @@ describe('shrinkImage', () => {
     )
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:bad-url')
   })
+
+  it('rejects a 15x15 image before upload with the small-photo error message', async () => {
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:tiny-url')
+    const revokeObjectURL = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+
+    class TinyImage {
+      set src(_val) {
+        this.naturalWidth = 15
+        this.naturalHeight = 15
+        queueMicrotask(() => this.onload?.())
+      }
+    }
+    vi.stubGlobal('Image', TinyImage)
+
+    const tinyFile = new File(['tiny'], 'tiny.jpg', { type: 'image/jpeg' })
+    await expect(shrinkImage(tinyFile)).rejects.toThrow(
+      'Photo is too small. Please take a clearer photo.',
+    )
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:tiny-url')
+  })
+
+  it('accepts a 16x16 image and resolves resolution.jpg', async () => {
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:min-valid-url')
+    const revokeObjectURL = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+
+    const ctx = { fillStyle: '', fillRect: vi.fn(), drawImage: vi.fn() }
+    const toBlob = vi.fn((cb) => cb(new Blob(['jpeg-bytes'], { type: 'image/jpeg' })))
+    const fakeCanvas = { width: 0, height: 0, getContext: vi.fn(() => ctx), toBlob }
+    const origCreateElement = document.createElement.bind(document)
+    vi.spyOn(document, 'createElement').mockImplementation((tag) =>
+      tag === 'canvas' ? fakeCanvas : origCreateElement(tag),
+    )
+
+    class MinValidImage {
+      set src(_val) {
+        this.naturalWidth = 16
+        this.naturalHeight = 16
+        queueMicrotask(() => this.onload?.())
+      }
+    }
+    vi.stubGlobal('Image', MinValidImage)
+
+    const validFile = new File(['valid'], 'min.jpg', { type: 'image/jpeg' })
+    const result = await shrinkImage(validFile)
+
+    expect(fakeCanvas.width).toBe(16)
+    expect(fakeCanvas.height).toBe(16)
+    expect(result).toBeInstanceOf(File)
+    expect(result.name).toBe('resolution.jpg')
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:min-valid-url')
+  })
 })
 

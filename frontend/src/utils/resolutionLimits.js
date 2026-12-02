@@ -1,5 +1,6 @@
 export const ALLOWED_PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 export const MAX_PHOTO_BYTES = 8 * 1024 * 1024
+export const MIN_PHOTO_SIDE = 16
 export const NOTE_MIN = 10
 export const NOTE_MAX = 500
 export const DEFER_REASON_MIN = 5

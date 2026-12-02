@@ -205,4 +205,36 @@ describe('WorkerCompleteForm — Error Handling', () => {
     expect(wrapper.get('img').attributes('src')).toBe('blob:preview-err')
     expect(wrapper.get('#complete-note').element.value).toBe('Repaired broken curb drain')
   })
+
+  it('shows backend detail and emits task-unavailable on 409', async () => {
+    completeTask.mockRejectedValueOnce({
+      response: { status: 409, data: { detail: 'Task is already completed' } },
+    })
+
+    const wrapper = await mountReadyForm()
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Task is already completed')
+    expect(wrapper.emitted('task-unavailable')).toEqual([
+      [{ status: 409, message: 'Task is already completed' }],
+    ])
+    expect(wrapper.emitted('completed')).toBeUndefined()
+  })
+
+  it('shows backend detail and emits task-unavailable on 404', async () => {
+    completeTask.mockRejectedValueOnce({
+      response: { status: 404, data: { detail: 'Task not found' } },
+    })
+
+    const wrapper = await mountReadyForm()
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Task not found')
+    expect(wrapper.emitted('task-unavailable')).toEqual([
+      [{ status: 404, message: 'Task not found' }],
+    ])
+    expect(wrapper.emitted('completed')).toBeUndefined()
+  })
 })
