@@ -33,6 +33,8 @@ const isLoading = ref(false)
 const isNotFound = ref(false)
 const loadError = ref('')
 const imageError = ref(false)
+const hasRefetchedPhoto = ref(false)
+const isRefetchingPhoto = ref(false)
 const isStarting = ref(false)
 const actionError = ref('')
 const statusNotice = ref('')
@@ -119,6 +121,74 @@ async function loadTask({ preserveNotice = false } = {}) {
   }
 }
 
+async function handlePhotoError() {
+  if (hasRefetchedPhoto.value || isRefetchingPhoto.value) {
+    imageError.value = true
+    return
+  }
+
+  const taskId = route.params.id
+  if (!taskId || !task.value) {
+    imageError.value = true
+    return
+  }
+
+  hasRefetchedPhoto.value = true
+  isRefetchingPhoto.value = true
+
+  try {
+    const freshTask = await fetchTask(String(taskId))
+    if (!isMounted || !task.value) return
+
+    if (freshTask?.image_url && (!freshTask.id || freshTask.id === task.value.id)) {
+      task.value = { ...task.value, image_url: freshTask.image_url }
+    } else {
+      imageError.value = true
+    }
+  } catch {
+    if (isMounted) {
+      imageError.value = true
+    }
+  } finally {
+    if (isMounted) {
+      isRefetchingPhoto.value = false
+    }
+  }
+}
+
+async function handleTaskActionError(
+  errorOrPayload,
+  { fallbackNotice = 'This task has already changed. Refreshing.' } = {},
+) {
+  const status =
+    typeof errorOrPayload === 'number'
+      ? errorOrPayload
+      : (errorOrPayload?.response?.status ?? errorOrPayload?.status)
+
+  if (status === 404) {
+    task.value = null
+    showDeferForm.value = false
+    actionError.value = ''
+    statusNotice.value = ''
+    isNotFound.value = true
+    return true
+  }
+
+  if (status === 409) {
+    showDeferForm.value = false
+    actionError.value = ''
+    const detailMessage =
+      typeof errorOrPayload === 'object' && errorOrPayload !== null && !errorOrPayload.response
+        ? errorOrPayload.message
+        : undefined
+    statusNotice.value = detailMessage || getErrorMessage(errorOrPayload, fallbackNotice)
+    await loadTask({ preserveNotice: true })
+    return true
+  }
+
+  return false
+}
+
 async function handleStartWork() {
   if (!task.value || isStarting.value) return
 
@@ -134,10 +204,8 @@ async function handleStartWork() {
   } catch (err) {
     if (!isMounted) return
 
-    if (err?.response?.status === 409) {
-      statusNotice.value = 'This task has already changed. Refreshing.'
-      isStarting.value = false
-      await loadTask({ preserveNotice: true })
+    isStarting.value = false
+    if (await handleTaskActionError(err)) {
       return
     }
     actionError.value = getErrorMessage(err)
@@ -198,6 +266,7 @@ async function handleDeferSubmit() {
   } catch (err) {
     if (!isMounted) return
 
+    isDeferring.value = false
     if (err?.response?.status === 422) {
       const serverErrors = getFieldErrors(err)
       if (serverErrors.reason) {
@@ -205,9 +274,7 @@ async function handleDeferSubmit() {
       } else {
         actionError.value = getErrorMessage(err)
       }
-    } else if (err?.response?.status === 409) {
-      actionError.value = getErrorMessage(err, 'This task can no longer be deferred.')
-    } else {
+    } else if (!(await handleTaskActionError(err))) {
       actionError.value = getErrorMessage(err)
     }
   } finally {
@@ -226,6 +293,8 @@ watch(
   () => route.params.id,
   (nextId, prevId) => {
     if (isMounted && nextId && nextId !== prevId) {
+      hasRefetchedPhoto.value = false
+      isRefetchingPhoto.value = false
       loadTask()
     }
   },
@@ -360,7 +429,7 @@ onBeforeUnmount(() => {
               :src="task.image_url"
               :alt="`${task.category} complaint photo`"
               class="worker-detail-photo"
-              @error="imageError = true"
+              @error="handlePhotoError"
             />
             <div v-else class="worker-detail-photo-placeholder">
               <span>{{ imageError ? 'Photo unavailable' : 'No photo attached' }}</span>
@@ -385,6 +454,7 @@ onBeforeUnmount(() => {
           v-if="canComplete"
           :task-id="String(task.id)"
           @completed="handleTaskCompleted"
+          @task-unavailable="handleTaskActionError"
         />
       </div>
 

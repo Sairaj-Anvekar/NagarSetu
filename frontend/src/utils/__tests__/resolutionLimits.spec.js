@@ -4,6 +4,7 @@ import {
   DEFER_REASON_MAX,
   DEFER_REASON_MIN,
   MAX_PHOTO_BYTES,
+  MIN_PHOTO_SIDE,
   NOTE_MAX,
   NOTE_MIN,
   validatePhoto,
@@ -17,6 +18,10 @@ describe('resolutionLimits', () => {
     expect(NOTE_MAX).toBe(500)
     expect(DEFER_REASON_MIN).toBe(5)
     expect(DEFER_REASON_MAX).toBe(300)
+  })
+
+  it('exports MIN_PHOTO_SIDE as 16', () => {
+    expect(MIN_PHOTO_SIDE).toBe(16)
   })
 
   describe('validatePhoto', () => {

@@ -1,3 +1,5 @@
+import { MIN_PHOTO_SIDE } from './resolutionLimits'
+
 /**
  * Compute target dimensions so the longer side is at most `maxSide` pixels,
  * preserving aspect ratio, never upscaling, and keeping both sides at least 1 px.
@@ -24,6 +26,7 @@ export function computeTargetSize(width, height, maxSide = 1600) {
 }
 
 const READ_ERROR_MESSAGE = 'Could not read this photo. Please choose another.'
+const TOO_SMALL_ERROR_MESSAGE = 'Photo is too small. Please take a clearer photo.'
 
 function loadImage(objectUrl) {
   return new Promise((resolve, reject) => {
@@ -55,6 +58,9 @@ export async function shrinkImage(file, { maxSide = 1600, quality = 0.82 } = {})
     if (!rawWidth || !rawHeight) {
       throw new Error(READ_ERROR_MESSAGE)
     }
+    if (rawWidth < MIN_PHOTO_SIDE || rawHeight < MIN_PHOTO_SIDE) {
+      throw new Error(TOO_SMALL_ERROR_MESSAGE)
+    }
 
     const { width, height } = computeTargetSize(rawWidth, rawHeight, maxSide)
     const canvas = document.createElement('canvas')
@@ -79,7 +85,10 @@ export async function shrinkImage(file, { maxSide = 1600, quality = 0.82 } = {})
 
     return new File([blob], 'resolution.jpg', { type: 'image/jpeg' })
   } catch (err) {
-    if (err instanceof Error && err.message === READ_ERROR_MESSAGE) {
+    if (
+      err instanceof Error &&
+      (err.message === READ_ERROR_MESSAGE || err.message === TOO_SMALL_ERROR_MESSAGE)
+    ) {
       throw err
     }
     throw new Error(READ_ERROR_MESSAGE, { cause: err })

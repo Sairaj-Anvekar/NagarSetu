@@ -91,19 +91,59 @@ describe('WorkerTaskDetailView — Loading, Render & Directions', () => {
   })
 
   it('falls back to photo placeholder on error and disables directions if coordinates are missing', async () => {
-    fetchTask.mockResolvedValueOnce({ ...baseTask, latitude: null, longitude: null })
+    fetchTask
+      .mockResolvedValueOnce({ ...baseTask, latitude: null, longitude: null })
+      .mockRejectedValueOnce(new Error('Refetch failed'))
     const { wrapper } = await mountDetailView()
     await flushPromises()
 
     const img = wrapper.get('img.worker-detail-photo')
     expect(img.attributes('alt')).toContain('Solid Waste Management')
     await img.trigger('error')
+    await flushPromises()
     expect(wrapper.find('img').exists()).toBe(false)
     expect(wrapper.text()).toContain('Photo unavailable')
 
     const disabledBtn = wrapper.get('.worker-detail-directions button')
     expect(disabledBtn.attributes('disabled')).toBeDefined()
     expect(wrapper.text()).toContain('Location coordinates are unavailable')
+  })
+
+  it('silently refetches the task once on image error and shows Photo unavailable if it fails again', async () => {
+    let resolveRefetch
+    fetchTask
+      .mockResolvedValueOnce({ ...baseTask, image_url: 'https://example.com/expired.jpg' })
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveRefetch = resolve
+        }),
+      )
+
+    const { wrapper } = await mountDetailView()
+    await flushPromises()
+
+    const img = wrapper.get('img.worker-detail-photo')
+    expect(img.attributes('src')).toBe('https://example.com/expired.jpg')
+
+    await img.trigger('error')
+    await nextTick()
+
+    expect(fetchTask).toHaveBeenCalledTimes(2)
+    expect(wrapper.text()).not.toContain('Loading task...')
+    expect(wrapper.get('h1').text()).toBe('GRV-2026-A7X3')
+
+    resolveRefetch({ ...baseTask, image_url: 'https://example.com/fresh-signed.jpg' })
+    await flushPromises()
+
+    const refreshedImg = wrapper.get('img.worker-detail-photo')
+    expect(refreshedImg.attributes('src')).toBe('https://example.com/fresh-signed.jpg')
+
+    await refreshedImg.trigger('error')
+    await flushPromises()
+
+    expect(fetchTask).toHaveBeenCalledTimes(2)
+    expect(wrapper.find('img.worker-detail-photo').exists()).toBe(false)
+    expect(wrapper.text()).toContain('Photo unavailable')
   })
 
   it('shows "This task is no longer available" EmptyState on 404', async () => {
@@ -185,6 +225,27 @@ describe('WorkerTaskDetailView — Start work', () => {
     expect(fetchTask).toHaveBeenCalledTimes(2)
     expect(wrapper.find('.ns-badge--in-progress').text()).toBe('In-Progress')
   })
+
+  it('switches to unavailable state without refetching when startTask returns 404', async () => {
+    fetchTask.mockResolvedValueOnce({ ...baseTask, status: 'Submitted' })
+    startTask.mockRejectedValueOnce({
+      response: { status: 404, data: { detail: 'Task not found' } },
+    })
+
+    const { wrapper } = await mountDetailView()
+    await flushPromises()
+
+    const startBtn = wrapper.findAll('button').find((b) => b.text().includes('Start task'))
+    await startBtn.trigger('click')
+    await flushPromises()
+
+    expect(fetchTask).toHaveBeenCalledTimes(1)
+    expect(wrapper.text()).toContain('This task is no longer available')
+    expect(wrapper.findAll('button').find((b) => b.text().includes('Start task'))).toBeUndefined()
+    expect(
+      wrapper.findAll('button').find((b) => b.text() === "I can't do this today"),
+    ).toBeUndefined()
+  })
 })
 
 describe('WorkerTaskDetailView — Defer', () => {
@@ -261,7 +322,48 @@ describe('WorkerTaskDetailView — Defer', () => {
 
     await deferForm.trigger('submit')
     await flushPromises()
-    expect(wrapper.get('.alert-danger').text()).toContain('Already completed')
+    expect(wrapper.get('.alert-warning').text()).toContain('Already completed')
+  })
+
+  it('shows 409 notice and transitions to unavailable state when reload returns 404', async () => {
+    fetchTask
+      .mockResolvedValueOnce({ ...baseTask, status: 'In-Progress' })
+      .mockRejectedValueOnce({ response: { status: 404, data: { detail: 'Task not found' } } })
+    deferTask.mockRejectedValueOnce({
+      response: { status: 409, data: { detail: 'Task is already completed' } },
+    })
+
+    const { wrapper } = await mountDetailView()
+    await flushPromises()
+
+    await wrapper.findAll('button').find((b) => b.text() === "I can't do this today").trigger('click')
+    await wrapper.get('#defer-reason').setValue('Need equipment')
+    await wrapper.get('form.worker-detail-defer-form').trigger('submit')
+    await flushPromises()
+
+    expect(fetchTask).toHaveBeenCalledTimes(2)
+    expect(wrapper.get('.alert-warning').text()).toContain('Task is already completed')
+    expect(wrapper.text()).toContain('This task is no longer available')
+    expect(wrapper.find('form.worker-detail-defer-form').exists()).toBe(false)
+  })
+
+  it('switches to unavailable state when deferTask returns 404', async () => {
+    fetchTask.mockResolvedValueOnce({ ...baseTask, status: 'In-Progress' })
+    deferTask.mockRejectedValueOnce({
+      response: { status: 404, data: { detail: 'Task not found' } },
+    })
+
+    const { wrapper } = await mountDetailView()
+    await flushPromises()
+
+    await wrapper.findAll('button').find((b) => b.text() === "I can't do this today").trigger('click')
+    await wrapper.get('#defer-reason').setValue('Need equipment')
+    await wrapper.get('form.worker-detail-defer-form').trigger('submit')
+    await flushPromises()
+
+    expect(fetchTask).toHaveBeenCalledTimes(1)
+    expect(wrapper.text()).toContain('This task is no longer available')
+    expect(wrapper.find('form.worker-detail-defer-form').exists()).toBe(false)
   })
 })
 
@@ -314,6 +416,43 @@ describe('WorkerTaskDetailView — Complete work', () => {
     await backLink.trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.fullPath).toBe('/worker')
+  })
+
+  it('shows backend detail notice and reloads into unavailable state on complete 409', async () => {
+    fetchTask
+      .mockResolvedValueOnce({ ...baseTask, status: 'In-Progress' })
+      .mockRejectedValueOnce({ response: { status: 404, data: { detail: 'Task not found' } } })
+
+    const { wrapper } = await mountDetailView()
+    await flushPromises()
+
+    wrapper.getComponent(WorkerCompleteForm).vm.$emit('task-unavailable', {
+      status: 409,
+      message: 'Task is already completed',
+    })
+    await flushPromises()
+
+    expect(fetchTask).toHaveBeenCalledTimes(2)
+    expect(wrapper.get('.alert-warning').text()).toContain('Task is already completed')
+    expect(wrapper.text()).toContain('This task is no longer available')
+    expect(wrapper.findComponent(WorkerCompleteForm).exists()).toBe(false)
+  })
+
+  it('switches to unavailable state on complete 404 without refetching', async () => {
+    fetchTask.mockResolvedValueOnce({ ...baseTask, status: 'In-Progress' })
+
+    const { wrapper } = await mountDetailView()
+    await flushPromises()
+
+    wrapper.getComponent(WorkerCompleteForm).vm.$emit('task-unavailable', {
+      status: 404,
+      message: 'Task not found',
+    })
+    await flushPromises()
+
+    expect(fetchTask).toHaveBeenCalledTimes(1)
+    expect(wrapper.text()).toContain('This task is no longer available')
+    expect(wrapper.findComponent(WorkerCompleteForm).exists()).toBe(false)
   })
 })
 

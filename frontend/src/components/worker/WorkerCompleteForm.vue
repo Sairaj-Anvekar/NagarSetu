@@ -16,7 +16,7 @@ const props = defineProps({
   },
 })
 
-const emit = defineEmits(['completed'])
+const emit = defineEmits(['completed', 'task-unavailable'])
 
 const fileInputRef = ref(null)
 const preparedPhoto = ref(null)
@@ -188,8 +188,10 @@ async function handleSubmit() {
       if (!serverErrors.photo && !serverErrors.note) {
         submitError.value = getErrorMessage(err)
       }
-    } else if (status === 409) {
-      conflictMessage.value = 'This task is no longer in progress.'
+    } else if (status === 409 || status === 404) {
+      const message = getErrorMessage(err, 'This task is no longer in progress.')
+      conflictMessage.value = message
+      emit('task-unavailable', { status, message })
     } else if (status === 413) {
       photoError.value = 'The photo is too large to upload. Please retake it.'
     } else {
