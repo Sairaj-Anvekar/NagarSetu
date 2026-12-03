@@ -1,0 +1,33 @@
+services:
+  backend:
+    environment:
+      S3_PUBLIC_ENDPOINT_URL: ${DEMO_PUBLIC_ORIGIN:-http://localhost:8080}
+      CORS_ORIGINS: ${DEMO_PUBLIC_ORIGIN:-http://localhost:8080}
+
+  bot:
+    environment:
+      S3_PUBLIC_ENDPOINT_URL: ${DEMO_PUBLIC_ORIGIN:-http://localhost:8080}
+
+  demo-proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:80"
+    volumes:
+      - ./deploy/demo/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./frontend/dist:/srv:ro
+
+  demo-tailscale:
+    image: tailscale/tailscale:stable
+    restart: unless-stopped
+    network_mode: service:demo-proxy
+    entrypoint: ["tailscaled"]
+    command:
+      - --tun=userspace-networking
+      - --state=/var/lib/tailscale/tailscaled.state
+      - --socket=/var/run/tailscale/tailscaled.sock
+    volumes:
+      - demo_tailscale_state:/var/lib/tailscale
+
+volumes:
+  demo_tailscale_state:

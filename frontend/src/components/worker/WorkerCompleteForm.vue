@@ -76,27 +76,14 @@ function revokePreviewUrl() {
   }
 }
 
-function clearPhoto({ clearError = false } = {}) {
+function clearPhoto() {
   photoRequestId += 1
+  isPreparingPhoto.value = false
   preparedPhoto.value = null
   revokePreviewUrl()
   if (fileInputRef.value) {
     fileInputRef.value.value = ''
   }
-  if (clearError) {
-    photoError.value = ''
-  }
-}
-
-function openFilePicker() {
-  fileInputRef.value?.click()
-}
-
-function retakePhoto() {
-  isPreparingPhoto.value = false
-  clearPhoto({ clearError: true })
-  submitError.value = ''
-  conflictMessage.value = ''
 }
 
 async function onFileChange(event) {
@@ -216,21 +203,6 @@ onBeforeUnmount(() => {
 
     <form class="d-flex flex-column gap-3" novalidate @submit.prevent="handleSubmit">
       <div class="worker-complete-form__photo-section d-flex flex-column gap-2">
-        <label for="complete-photo-input" class="visually-hidden">
-          Photo of the finished work
-        </label>
-        <input
-          id="complete-photo-input"
-          ref="fileInputRef"
-          type="file"
-          accept="image/*"
-          capture="environment"
-          aria-label="Photo of the finished work"
-          class="visually-hidden"
-          :disabled="isPreparingPhoto || isSubmitting"
-          @change="onFileChange"
-        />
-
         <div v-if="isPreparingPhoto" class="d-flex align-items-center gap-2" role="status">
           <LoadingSpinner size="sm" label="Preparing photo" />
           <span class="worker-complete-form__status-text">Preparing photo...</span>
@@ -242,26 +214,28 @@ onBeforeUnmount(() => {
             alt="Photo of the finished work"
             class="worker-complete-form__preview"
           />
-          <button
-            type="button"
-            class="btn btn-outline-secondary worker-complete-form__btn w-100"
-            :disabled="isSubmitting"
-            @click="retakePhoto"
-          >
-            Retake
-          </button>
         </div>
 
-        <button
-          v-else
-          type="button"
-          class="btn btn-outline-primary worker-complete-form__btn d-inline-flex align-items-center justify-content-center gap-2 w-100"
-          :disabled="isSubmitting"
-          @click="openFilePicker"
+        <label
+          for="complete-photo-input"
+          class="btn btn-outline-primary worker-complete-form__btn worker-complete-form__photo-picker d-inline-flex align-items-center justify-content-center gap-2 w-100"
+          :class="{ disabled: isPreparingPhoto || isSubmitting }"
         >
           <AppIcon name="camera" :size="20" />
-          <span>Take photo</span>
-        </button>
+          <span>{{ previewUrl ? 'Retake' : 'Take photo' }}</span>
+          <!-- The actual input receives the user's tap, including in installed mobile PWAs. -->
+          <input
+            id="complete-photo-input"
+            ref="fileInputRef"
+            type="file"
+            accept="image/*"
+            capture="environment"
+            aria-label="Photo of the finished work"
+            class="worker-complete-form__photo-input"
+            :disabled="isPreparingPhoto || isSubmitting"
+            @change="onFileChange"
+          />
+        </label>
 
         <div v-if="photoError" class="invalid-feedback d-block" role="alert">
           {{ photoError }}
@@ -334,6 +308,25 @@ onBeforeUnmount(() => {
 
 .worker-complete-form__btn {
   min-height: 44px;
+}
+
+.worker-complete-form__photo-picker {
+  position: relative;
+  overflow: hidden;
+}
+
+.worker-complete-form__photo-picker:focus-within {
+  outline: 3px solid var(--bs-primary);
+  outline-offset: 2px;
+}
+
+.worker-complete-form__photo-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
 }
 
 .worker-complete-form__preview {

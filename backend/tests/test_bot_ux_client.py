@@ -17,11 +17,11 @@ def test_main_menu_keyboard() -> None:
     assert kb["is_persistent"] is True
     assert len(kb["keyboard"]) == 2
     assert kb["keyboard"][0] == [
-        {"text": "Lodge Complaint"},
-        {"text": "Track Complaint"},
+        {"text": "Raise a Complaint"},
+        {"text": "🔎 Track"},
     ]
     assert kb["keyboard"][1] == [
-        {"text": "My Complaints"},
+        {"text": "📋 My Reports"},
     ]
 
 

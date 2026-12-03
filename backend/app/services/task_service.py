@@ -19,6 +19,7 @@ from app.services import (
     assignment_service,
     complaint_log_service,
     complaint_service,
+    notification_service,
     storage_service,
 )
 from app.services.image_service import ValidatedImage
@@ -235,6 +236,7 @@ def start_task(
         raise TaskConflict("Task can only be started when it is Submitted")
 
     complaint.status = ComplaintStatus.IN_PROGRESS.value
+    notification_service.queue_status_notice(db, complaint, "In-Progress")
     complaint_log_service.add_log(
         db=db,
         complaint_id=complaint.id,

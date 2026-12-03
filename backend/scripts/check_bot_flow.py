@@ -53,6 +53,7 @@ class FakeBotClient:
         chat_id: int,
         text: str,
         reply_markup: dict[str, Any] | None = None,
+        parse_mode: str | None = None,
     ) -> dict[str, Any]:
         self.messages.append(
             {"chat_id": chat_id, "text": text, "reply_markup": reply_markup}
@@ -267,10 +268,12 @@ def main() -> None:
         if not passed:
             sys.exit(1)
 
-    def has_two_summary_buttons(msg: dict[str, Any]) -> bool:
+    def has_summary_actions(msg: dict[str, Any]) -> bool:
         rows = (msg.get("reply_markup") or {}).get("inline_keyboard") or []
         cb_datas = [btn["callback_data"] for row in rows for btn in row]
-        return len(rows) == 1 and cb_datas == ["sub:yes", "sub:no"]
+        return cb_datas == [
+            "sub:yes", "sub:no", "edit:location", "edit:description", "edit:photo", "edit:category",
+        ]
 
     start_counts: dict[str, int] = {}
 
@@ -297,7 +300,7 @@ def main() -> None:
             len(client_1.messages) >= 1
             and bot_messages.WELCOME_TEXT in client_1.messages[0]["text"]
             and labels_1
-            == ["📝 Report a Problem", "🔎 Track", "📋 My Reports"]
+            == ["Raise a Complaint", "🔎 Track", "📋 My Reports"]
             and sess_1 is None
             and real_redis.exists(session_service.session_key(cid_1)) == 0
         )
@@ -357,7 +360,7 @@ def main() -> None:
             commit=db.flush,
         )
         summary_msg_3 = client_3.messages[-1]["text"]
-        summary_buttons_ok_3 = has_two_summary_buttons(client_3.messages[-1])
+        summary_buttons_ok_3 = has_summary_actions(client_3.messages[-1])
         sess_3_mid = session_service.load_session(cid_3)
         ttl_3_mid = real_redis.ttl(session_service.session_key(cid_3))
         mid_flow_ok_3 = (
@@ -439,7 +442,7 @@ def main() -> None:
             make_msg(next_uid(), cid_4, latitude=17.68, longitude=75.875),
             commit=db.flush,
         )
-        summary_buttons_ok_4 = has_two_summary_buttons(client_4.messages[-1])
+        summary_buttons_ok_4 = has_summary_actions(client_4.messages[-1])
         bot_handler.handle_update(
             db,
             client_4,
@@ -495,7 +498,7 @@ def main() -> None:
             make_msg(next_uid(), cid_5, latitude=17.675, longitude=75.865),
             commit=db.flush,
         )
-        summary_buttons_ok_5 = has_two_summary_buttons(client_5.messages[-1])
+        summary_buttons_ok_5 = has_summary_actions(client_5.messages[-1])
         bot_handler.handle_update(
             db,
             client_5,
@@ -546,7 +549,7 @@ def main() -> None:
             make_msg(next_uid(), cid_6, latitude=17.684, longitude=75.880),
             commit=db.flush,
         )
-        summary_buttons_ok_6 = has_two_summary_buttons(client_6.messages[-1])
+        summary_buttons_ok_6 = has_summary_actions(client_6.messages[-1])
         sess_6_before = session_service.load_session(cid_6)
 
         bot_handler.handle_update(
@@ -575,9 +578,9 @@ def main() -> None:
             summary_buttons_ok_6
             and sess_6_before is not None
             and sess_6_before["state"] == session_service.State.SUMMARY
-            and bot_messages.MSG_USE_BUTTONS in reply_sub_cat
+            and "Review your report" in reply_sub_cat
             and sess_6_after_sub_cat == sess_6_before
-            and bot_messages.MSG_USE_BUTTONS in reply_cat_0
+            and "Review your report" in reply_cat_0
             and sess_6_after_cat_0 == sess_6_before
             and citizen_6 is None
         )
@@ -607,7 +610,7 @@ def main() -> None:
             make_msg(next_uid(), cid_7, latitude=17.00, longitude=75.50),
             commit=db.flush,
         )
-        summary_buttons_ok_7 = has_two_summary_buttons(client_7.messages[-1])
+        summary_buttons_ok_7 = has_summary_actions(client_7.messages[-1])
         bot_handler.handle_update(
             db,
             client_7,
@@ -715,7 +718,7 @@ def main() -> None:
             make_msg(next_uid(), cid_8c, latitude=17.684, longitude=75.880),
             commit=db.flush,
         )
-        summary_buttons_ok_8c = has_two_summary_buttons(client_8c.messages[-1])
+        summary_buttons_ok_8c = has_summary_actions(client_8c.messages[-1])
         sess_8c_mid = session_service.load_session(cid_8c)
         ttl_8c_mid = real_redis.ttl(session_service.session_key(cid_8c))
         mid_ok_8c = (

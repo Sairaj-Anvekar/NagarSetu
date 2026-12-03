@@ -52,9 +52,11 @@ class FakeClient:
         chat_id: int,
         text: str,
         reply_markup: dict[str, Any] | None = None,
+        parse_mode: str | None = None,
     ) -> dict[str, Any]:
         self.sent_messages.append(
-            {"chat_id": chat_id, "text": text, "reply_markup": reply_markup}
+            {"chat_id": chat_id, "text": text, "reply_markup": reply_markup,
+             "parse_mode": parse_mode}
         )
         return {"ok": True}
 
@@ -320,7 +322,7 @@ def _assert_message_invariants(fake_client: FakeClient) -> None:
         assert "token" not in text.lower() or "tracking" in text.lower()
 
 
-def test_command_start_cleans_and_does_not_create_session(
+def test_command_start_preserves_unfinished_draft(
     fake_db: FakeDB,
     fake_client: FakeClient,
     fake_redis: FakeRedis,
@@ -345,17 +347,15 @@ def test_command_start_cleans_and_does_not_create_session(
 
     assert len(fake_client.sent_messages) == 1
     msg = fake_client.sent_messages[0]
-    assert bot_messages.WELCOME_TEXT in msg["text"]
+    assert bot_messages.MSG_DRAFT_EXISTS in msg["text"]
     kb = msg["reply_markup"]["inline_keyboard"]
     buttons = [(btn["text"], btn["callback_data"]) for row in kb for btn in row]
     assert buttons == [
-        ("📝 Report a Problem", "menu:new"),
-        ("🔎 Track", "menu:track"),
-        ("📋 My Reports", "menu:mine"),
+        ("Continue draft", "draft:continue"),
+        ("Discard and start again", "draft:discard"),
     ]
-    # Session and photo must be discarded, no session created
-    assert session_service.load_session(123456) is None
-    assert not fake_storage.object_exists(key)
+    assert session_service.load_session(123456)["image_key"] == key
+    assert fake_storage.object_exists(key)
     _assert_message_invariants(fake_client)
 
 
@@ -489,7 +489,7 @@ def test_photo_intake_typing_and_reply_format(
         for row in msg["reply_markup"]["inline_keyboard"]
         for btn in row
     ]
-    assert inline_cbs == ["flow:confirm", "flow:retry_photo"]
+    assert inline_cbs == ["flow:confirm", "edit:category", "flow:retry_photo"]
 
     sess = session_service.load_session(123456)
     assert sess is not None
@@ -613,9 +613,10 @@ def test_location_intake_ordering_and_summary(
     assert "●●●●" in msg2["text"]
     assert "Test Locality, Solapur" in msg2["text"]
     rows = msg2["reply_markup"]["inline_keyboard"]
-    assert len(rows) == 1
+    assert len(rows) == 3
     cb_datas = [btn["callback_data"] for row in rows for btn in row]
-    assert cb_datas == ["sub:yes", "sub:no"]
+    assert cb_datas == ["sub:yes", "sub:no", "edit:location", "edit:description",
+                        "edit:photo", "edit:category"]
     _assert_message_invariants(fake_client)
 
 
@@ -693,13 +694,13 @@ def test_summary_state_text_and_location_updates(
     sess = session_service.load_session(123456)
     assert sess["description"] == "Near water tank gate"
 
-    # Photo in summary -> MSG_USE_BUTTONS
+    # Photo in summary -> review with the replacement-photo action
     bot_handler.handle_update(
         fake_db,
         fake_client,
         _msg_update(update_id=6, photo_file_id="dummy", photo_file_size=100),
     )
-    assert bot_messages.MSG_USE_BUTTONS in fake_client.sent_messages[-1]["text"]
+    assert "Review your report" in fake_client.sent_messages[-1]["text"]
 
     # New location updates coordinates and address
     bot_handler.handle_update(
@@ -744,6 +745,7 @@ def test_button_stripping_and_failed_save_retention(
     assert session_service.load_session(123456) is not None
     assert fake_db.rollback_count >= 1
     assert bot_messages.MSG_SAVE_FAILED in fake_client.sent_messages[-1]["text"]
+    assert fake_client.sent_messages[-1]["reply_markup"] != {"remove_keyboard": True}
 
     # Retry submit after save recovers -> buttons stripped and session cleared
     monkeypatch.setattr(complaint_service, "create_complaint", orig_create)
@@ -754,6 +756,7 @@ def test_button_stripping_and_failed_save_retention(
     assert len(fake_client.edited_markups) == 1
     assert fake_client.edited_markups[0]["message_id"] == 100
     assert session_service.load_session(123456) is None
+    assert fake_client.sent_messages[-1]["reply_markup"] == bot_messages.main_menu_keyboard()
     _assert_message_invariants(fake_client)
 
 
@@ -772,7 +775,7 @@ def test_wrong_state_callbacks(
         bot_handler.handle_update(
             fake_db, fake_client, _cb_update(update_id=idx, callback_data=cb_data)
         )
-        assert bot_messages.MSG_USE_BUTTONS in fake_client.sent_messages[-1]["text"]
+        assert bot_messages.MSG_ASK_LOCATION in fake_client.sent_messages[-1]["text"]
         assert len(mock_domain_services["created_complaints"]) == 0
         assert session_service.load_session(123456) == sess
 
@@ -850,7 +853,7 @@ def test_removed_and_unknown_callbacks_reply_use_buttons(
         bot_handler.handle_update(
             fake_db, fake_client, _cb_update(update_id=idx, callback_data=cb_data)
         )
-        assert bot_messages.MSG_USE_BUTTONS in fake_client.sent_messages[-1]["text"]
+        assert "Review your report" in fake_client.sent_messages[-1]["text"]
         assert len(mock_domain_services["created_complaints"]) == 0
         assert session_service.load_session(123456) == before
 
@@ -903,12 +906,17 @@ def test_full_happy_path_text(
     assert "Department: Electrical Department" in last_msg["text"]
     assert "Target: within 4 hours" in last_msg["text"]
     assert "Status: Submitted" in last_msg["text"]
-    receipt_cbs = [
-        btn["callback_data"]
-        for row in last_msg["reply_markup"]["inline_keyboard"]
-        for btn in row
-    ]
-    assert receipt_cbs == ["trk:GRV-2026-TEST", "menu:new"]
+    assert last_msg["reply_markup"] == bot_messages.main_menu_keyboard()
+    assert "session is now closed" not in last_msg["text"]
+    assert "/new" not in last_msg["text"]
+    bot_handler.handle_update(
+        fake_db, fake_client, _msg_update(update_id=5, text="Raise a Complaint")
+    )
+    fresh = session_service.load_session(123456)
+    assert fresh["state"] == session_service.State.AWAITING_INPUT
+    assert fresh["category"] is None
+    assert fresh["description"] is None
+    assert len(mock_domain_services["created_complaints"]) == 1
     _assert_message_invariants(fake_client)
 
 
@@ -951,6 +959,8 @@ def test_full_happy_path_captioned_photo(
     assert created[0]["latitude"] == 17.680
     assert created[0]["longitude"] == 75.875
     assert fake_storage.object_exists(created[0]["image_object_key"])
+    assert session_service.load_session(123456) is None
+    assert fake_client.sent_messages[-1]["reply_markup"] == bot_messages.main_menu_keyboard()
 
     assert len(mock_domain_services["assigned_complaints"]) == 1
     assert fake_db.commit_count == 1
@@ -2101,7 +2111,7 @@ def test_v2_new_button_callbacks_and_out_of_scope(
     _assert_message_invariants(fake_client)
 
 
-def test_v2_retry_text_from_summary_resets_to_awaiting_input(
+def test_old_retry_text_does_not_discard_summary(
     fake_db: FakeDB,
     fake_client: FakeClient,
     fake_redis: FakeRedis,
@@ -2129,17 +2139,225 @@ def test_v2_retry_text_from_summary_resets_to_awaiting_input(
         _cb_update(update_id=4, callback_data="flow:retry_text"),
     )
     last_msg = fake_client.sent_messages[-1]
-    assert bot_messages.MSG_NEW_REPORT in last_msg["text"]
-    assert last_msg["reply_markup"] == bot_messages.cancel_keyboard()
+    assert last_msg["text"] == bot_messages.MSG_STALE_BUTTON
 
     sess_after = session_service.load_session(123456)
     assert sess_after is not None
-    assert sess_after["state"] == session_service.State.AWAITING_INPUT.value
-    assert sess_after["category"] is None
-    assert sess_after["description"] is None
-    assert sess_after["latitude"] is None
-    assert sess_after["longitude"] is None
+    assert sess_after == sess_before
     _assert_message_invariants(fake_client)
+
+
+@pytest.mark.parametrize("state", list(session_service.State))
+def test_tracking_code_preserves_draft_at_every_step(
+    fake_db, fake_client, fake_redis, monkeypatch, state,
+):
+    draft = session_service.new_session()
+    draft.update(state=state.value, description="Original report note")
+    session_service.save_session(123456, draft)
+    monkeypatch.setattr(citizen_service, "find_citizen_complaint", lambda *args: None)
+    bot_handler.handle_update(fake_db, fake_client, _msg_update(text="🔎 Track"))
+    bot_handler.handle_update(fake_db, fake_client, _msg_update(text="GRV-2026-AB12"))
+    assert fake_client.sent_messages[-1]["text"] == bot_messages.MSG_STATUS_NOT_FOUND
+    assert session_service.load_session(123456) == draft
+
+
+@pytest.mark.parametrize("action", [
+    "flow:cancel", "flow:retry_photo", "evi:skip", "sub:yes", "edit:photo",
+    "edit:description", "category:0", "draft:discard",
+])
+def test_old_prompt_cannot_modify_current_draft(
+    fake_db, fake_client, fake_redis, mock_domain_services, action,
+):
+    draft = session_service.new_session()
+    draft.update(state="SUMMARY", prompt_message_id=200, description="Keep this note")
+    session_service.save_session(123456, draft)
+    bot_handler.handle_update(
+        fake_db, fake_client, _cb_update(message_id=100, callback_data=action)
+    )
+    assert session_service.load_session(123456) == draft
+    assert not mock_domain_services["created_complaints"]
+    assert fake_client.sent_messages[-1]["text"] == bot_messages.MSG_STALE_BUTTON
+
+
+def test_prompt_records_message_id_and_sends_html(fake_client, fake_redis, monkeypatch):
+    session_service.save_session(123456, session_service.new_session())
+    original_send = fake_client.send_message
+
+    def send(*args, **kwargs):
+        original_send(*args, **kwargs)
+        return {"message_id": 201 + len(fake_client.sent_messages)}
+
+    monkeypatch.setattr(fake_client, "send_message", send)
+    bot_handler._say(fake_client, 123456, bot_messages.MSG_NEW_REPORT,
+                     bot_messages.cancel_keyboard())
+    assert session_service.load_session(123456)["prompt_message_id"] == 202
+    assert fake_client.sent_messages[-1]["parse_mode"] == "HTML"
+    bot_handler._say(fake_client, 123456, bot_messages.MSG_ASK_LOCATION,
+                     bot_messages.location_reply_keyboard())
+    assert session_service.load_session(123456)["prompt_message_id"] == 203
+    assert fake_client.edited_markups[-1]["message_id"] == 202
+
+
+@pytest.fixture
+def review_draft(fake_redis, fake_storage):
+    draft = session_service.new_session()
+    draft.update(state="SUMMARY", category="Streetlight", source="text", confidence=0.9,
+                 description="Broken light near school", latitude=17.684, longitude=75.880,
+                 address="School", image_key="complaints/old.jpg")
+    fake_storage.put_object(draft["image_key"], _make_jpeg_bytes(), "image/jpeg")
+    session_service.save_session(123456, draft)
+    return draft
+
+
+def test_edit_description_and_location_preserve_other_fields(fake_db, fake_client, review_draft):
+    bot_handler.handle_update(fake_db, fake_client, _cb_update(callback_data="edit:description"))
+    bot_handler.handle_update(fake_db, fake_client, _msg_update(text="too"))
+    assert session_service.load_session(123456)["description"] == review_draft["description"]
+    bot_handler.handle_update(fake_db, fake_client, _msg_update(text="Broken light by the gate"))
+    updated = session_service.load_session(123456)
+    assert updated["state"] == "SUMMARY"
+    assert updated["description"] == "Broken light by the gate"
+    for key in ("category", "image_key", "latitude", "longitude"):
+        assert updated[key] == review_draft[key]
+    bot_handler.handle_update(fake_db, fake_client, _cb_update(callback_data="edit:location"))
+    bot_handler.handle_update(fake_db, fake_client, _msg_update(latitude=17.690, longitude=75.890))
+    updated = session_service.load_session(123456)
+    assert updated["state"] == "SUMMARY"
+    assert updated["latitude"] == 17.690
+    assert updated["description"] == "Broken light by the gate"
+    assert updated["image_key"] == review_draft["image_key"]
+
+
+@pytest.mark.parametrize("action", ["description", "photo", "location", "category"])
+def test_back_from_edit_preserves_draft(fake_db, fake_client, review_draft, action):
+    bot_handler.handle_update(fake_db, fake_client, _cb_update(callback_data=f"edit:{action}"))
+    bot_handler.handle_update(fake_db, fake_client, _cb_update(callback_data="edit:back"))
+    assert session_service.load_session(123456) == review_draft
+
+
+def test_replace_photo_validates_before_deleting_original(
+    fake_db, fake_client, fake_storage, review_draft,
+):
+    bot_handler.handle_update(fake_db, fake_client, _cb_update(callback_data="edit:photo"))
+    fake_client.files["bad"] = b"not an image"
+    bot_handler.handle_update(fake_db, fake_client, _msg_update(photo_file_id="bad"))
+    assert fake_storage.object_exists(review_draft["image_key"])
+    assert session_service.load_session(123456)["state"] == "EDITING_PHOTO"
+    fake_client.files["new"] = _make_jpeg_bytes()
+    bot_handler.handle_update(fake_db, fake_client, _msg_update(photo_file_id="new"))
+    updated = session_service.load_session(123456)
+    assert updated["state"] == "SUMMARY"
+    assert not fake_storage.object_exists(review_draft["image_key"])
+    assert fake_storage.object_exists(updated["image_key"])
+    assert updated["description"] == review_draft["description"]
+    assert updated["latitude"] == review_draft["latitude"]
+    assert "Photo: Attached" in fake_client.sent_messages[-1]["text"]
+
+
+def test_replace_photo_storage_failure_preserves_draft(
+    fake_db, fake_client, fake_storage, review_draft, monkeypatch,
+):
+    bot_handler.handle_update(fake_db, fake_client, _cb_update(callback_data="edit:photo"))
+    fake_client.files["new"] = _make_jpeg_bytes()
+
+    def fail(*args):
+        raise storage_service.StorageError("offline")
+
+    monkeypatch.setattr(fake_storage, "put_object", fail)
+    bot_handler.handle_update(fake_db, fake_client, _msg_update(photo_file_id="new"))
+    assert session_service.load_session(123456)["image_key"] == review_draft["image_key"]
+    assert fake_storage.object_exists(review_draft["image_key"])
+
+
+def test_category_correction_routes_and_flags_review(
+    fake_db, fake_client, review_draft, mock_domain_services,
+):
+    bot_handler.handle_update(fake_db, fake_client, _cb_update(callback_data="edit:category"))
+    bot_handler.handle_update(fake_db, fake_client, _cb_update(callback_data="category:1"))
+    updated = session_service.load_session(123456)
+    assert updated["category"] == "Potholes & Road Damage"
+    assert updated["state"] == "SUMMARY"
+    assert updated["needs_review"] is True
+    assert updated["description"] == review_draft["description"]
+    bot_handler.handle_update(fake_db, fake_client, _cb_update(callback_data="sub:yes"))
+    assert mock_domain_services["created_complaints"][-1]["category"] == "Potholes & Road Damage"
+    assert len(mock_domain_services["triage_entries"]) == 1
+
+
+def test_correcting_to_image_category_requires_evidence(
+    fake_db, fake_client, review_draft, mock_domain_services,
+):
+    review_draft["image_key"] = None
+    session_service.save_session(123456, review_draft)
+    bot_handler.handle_update(fake_db, fake_client, _cb_update(callback_data="edit:category"))
+    bot_handler.handle_update(fake_db, fake_client, _cb_update(callback_data="category:0"))
+    assert session_service.load_session(123456)["state"] == "AWAITING_EVIDENCE"
+    bot_handler.handle_update(fake_db, fake_client, _cb_update(callback_data="evi:skip"))
+    assert fake_client.sent_messages[-1]["text"] == bot_messages.MSG_REQUIRED_PHOTO
+    bot_handler.handle_update(fake_db, fake_client, _cb_update(callback_data="sub:yes"))
+    assert not mock_domain_services["created_complaints"]
+    fake_client.files["evidence"] = _make_jpeg_bytes()
+    bot_handler.handle_update(fake_db, fake_client, _msg_update(photo_file_id="evidence"))
+    assert session_service.load_session(123456)["state"] == "SUMMARY"
+    assert session_service.load_session(123456)["latitude"] == review_draft["latitude"]
+
+
+@pytest.mark.parametrize("choice", ["-1", "999", "bad"])
+def test_invalid_category_keeps_selection(fake_db, fake_client, review_draft, choice):
+    bot_handler.handle_update(fake_db, fake_client, _cb_update(callback_data="edit:category"))
+    bot_handler.handle_update(fake_db, fake_client, _cb_update(callback_data=f"category:{choice}"))
+    assert session_service.load_session(123456)["category"] == review_draft["category"]
+    assert fake_client.sent_messages[-1]["text"] == bot_messages.MSG_CHOOSE_CATEGORY
+
+
+@pytest.mark.parametrize("entry", ["button", "command", "callback"])
+def test_restart_requires_explicit_discard(
+    fake_db, fake_client, fake_storage, review_draft, entry,
+):
+    inc = (_cb_update(callback_data="menu:new") if entry == "callback" else
+           _msg_update(text="Raise a Complaint" if entry == "button" else "/new"))
+    bot_handler.handle_update(fake_db, fake_client, inc)
+    assert fake_client.sent_messages[-1]["text"] == bot_messages.MSG_DRAFT_EXISTS
+    bot_handler.handle_update(fake_db, fake_client, _msg_update(text="accidental extra message"))
+    assert session_service.load_session(123456)["description"] == review_draft["description"]
+    bot_handler.handle_update(fake_db, fake_client, _cb_update(callback_data="draft:continue"))
+    assert session_service.load_session(123456) == review_draft
+    bot_handler.handle_update(fake_db, fake_client, inc)
+    bot_handler.handle_update(fake_db, fake_client, _cb_update(callback_data="draft:discard"))
+    assert session_service.load_session(123456)["state"] == "AWAITING_INPUT"
+    assert session_service.load_session(123456)["category"] is None
+    assert not fake_storage.object_exists(review_draft["image_key"])
+
+
+def test_recent_report_buttons_preserve_draft_and_check_ownership(
+    fake_db, fake_client, review_draft, monkeypatch,
+):
+    complaint = SimpleNamespace(tracking_code="GRV-2026-AB12", category="Streetlight",
+                                status="Submitted")
+    monkeypatch.setattr(citizen_service, "list_recent_complaints", lambda *a, **k: [complaint])
+    original = fake_client.send_message
+
+    def send(*args, **kwargs):
+        original(*args, **kwargs)
+        return {"message_id": 300}
+
+    monkeypatch.setattr(fake_client, "send_message", send)
+    bot_handler.handle_update(fake_db, fake_client, _msg_update(text="My Reports"))
+    assert session_service.load_session(123456) == review_draft
+    assert fake_client.sent_messages[-1]["reply_markup"]["inline_keyboard"][0][0] == {
+        "text": "GRV-2026-AB12", "callback_data": "trk:GRV-2026-AB12",
+    }
+    lookups = []
+
+    def find(db, citizen_id, code):
+        lookups.append((citizen_id, code))
+        return None
+
+    monkeypatch.setattr(citizen_service, "find_citizen_complaint", find)
+    bot_handler.handle_update(fake_db, fake_client, _cb_update(callback_data="trk:GRV-2026-AB12"))
+    assert lookups == [("citizen-1", "GRV-2026-AB12")]
+    assert fake_client.sent_messages[-1]["text"] == bot_messages.MSG_STATUS_NOT_FOUND
+    assert session_service.load_session(123456) == review_draft
 
 
 

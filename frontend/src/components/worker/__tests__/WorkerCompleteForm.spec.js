@@ -33,11 +33,13 @@ describe('WorkerCompleteForm — Photo & Note Validation', () => {
 
   it('renders file input with accept="image/*" and capture="environment"', () => {
     const wrapper = mount(WorkerCompleteForm, { props: { taskId: 'task-1' } })
-    const input = wrapper.get('input[type="file"]')
+    const input = wrapper.get('.worker-complete-form__photo-picker input[type="file"]')
 
     expect(input.attributes('accept')).toBe('image/*')
     expect(input.attributes('capture')).toBe('environment')
     expect(input.attributes('aria-label')).toBe('Photo of the finished work')
+    expect(input.classes()).not.toContain('visually-hidden')
+    expect(input.attributes('disabled')).toBeUndefined()
   })
 
   it('rejects non-image file types and keeps Complete work disabled', async () => {
@@ -49,7 +51,7 @@ describe('WorkerCompleteForm — Photo & Note Validation', () => {
     expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeDefined()
   })
 
-  it('shows preview, validates note bounds (9/10/500/501), and clears preview on Retake', async () => {
+  it('shows preview, validates note bounds, and preserves the photo when retake is cancelled', async () => {
     const shrunkFile = new File(['jpg'], 'resolution.jpg', { type: 'image/jpeg' })
     shrinkImage.mockResolvedValueOnce(shrunkFile)
 
@@ -75,10 +77,35 @@ describe('WorkerCompleteForm — Photo & Note Validation', () => {
     await noteEl.setValue('a'.repeat(501))
     expect(submitBtn.attributes('disabled')).toBeDefined()
 
-    await wrapper.findAll('button').find((b) => b.text() === 'Retake').trigger('click')
-    expect(wrapper.find('img').exists()).toBe(false)
-    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:preview-1')
+    expect(wrapper.get('.worker-complete-form__photo-picker').text()).toContain('Retake')
+    await wrapper.get('input[type="file"]').trigger('cancel')
+    expect(wrapper.get('img').attributes('src')).toBe('blob:preview-1')
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled()
     expect(completeTask).not.toHaveBeenCalled()
+  })
+
+  it('re-enables the camera after decoding fails and allows another photo', async () => {
+    shrinkImage.mockRejectedValueOnce(new Error('Could not read this photo. Please choose another.'))
+    const wrapper = mount(WorkerCompleteForm, { props: { taskId: 'task-1' } })
+    await selectFile(wrapper, new File(['bad'], 'camera.jpg', { type: 'image/jpeg' }))
+    expect(wrapper.text()).toContain('Could not read this photo.')
+    expect(wrapper.text()).not.toContain('Preparing photo...')
+    expect(wrapper.get('input[type="file"]').attributes('disabled')).toBeUndefined()
+
+    shrinkImage.mockResolvedValueOnce(new File(['jpeg'], 'resolution.jpg', { type: 'image/jpeg' }))
+    await selectFile(wrapper, new File(['new'], 'camera.jpg', { type: 'image/jpeg' }))
+    expect(wrapper.get('img').attributes('src')).toBe('blob:preview-1')
+    expect(wrapper.text()).not.toContain('Could not read this photo.')
+  })
+
+  it('re-enables the camera after the processed photo exceeds the upload limit', async () => {
+    shrinkImage.mockResolvedValueOnce(new File([new Uint8Array(8 * 1024 * 1024 + 1)],
+      'resolution.jpg', { type: 'image/jpeg' }))
+    const wrapper = mount(WorkerCompleteForm, { props: { taskId: 'task-1' } })
+    await selectFile(wrapper, new File(['raw'], 'camera.jpg', { type: 'image/jpeg' }))
+    expect(wrapper.text()).toContain('This photo is too large.')
+    expect(wrapper.text()).not.toContain('Preparing photo...')
+    expect(wrapper.get('input[type="file"]').attributes('disabled')).toBeUndefined()
   })
 })
 

@@ -63,9 +63,23 @@ def _say(
     chat_id: int,
     text: str,
     markup: dict | None = None,
+    *,
+    bind_prompt: bool = True,
 ) -> bool:
     try:
-        client.send_message(chat_id, text, reply_markup=markup)
+        sent = client.send_message(
+            chat_id, text, reply_markup=markup, parse_mode=bot_messages.PARSE_MODE
+        )
+        # Bind flow actions to the latest prompt, including when a reply keyboard
+        # replaces inline buttons. Old messages must not control a newer draft.
+        if bind_prompt and markup is not None and sent.get("message_id") is not None:
+            session = session_service.load_session(chat_id)
+            if session is not None:
+                previous = session.get("prompt_message_id")
+                session["prompt_message_id"] = sent["message_id"]
+                session_service.save_session(chat_id, session)
+                if previous is not None:
+                    _best_effort(client.edit_message_reply_markup, chat_id, previous, None)
         return True
     except TelegramError as exc:
         logger.warning("Failed to send message (%s)", type(exc).__name__)
@@ -107,7 +121,7 @@ def _intent(inc: Incoming) -> str | None:
         return "help"
 
     cf = raw.casefold()
-    if cf in ("lodge complaint", "📝 report a problem", "report a problem"):
+    if cf in ("raise a complaint", "lodge complaint", "📝 report a problem", "report a problem"):
         return "new"
     if cf in ("track complaint", "🔎 track", "track"):
         return "track"
@@ -202,7 +216,7 @@ def _show_summary(
 
     supporting_photo: bool | None = None
     if session.get("source") == "text":
-        supporting_photo = bool(session.get("evidence_photo_file_id"))
+        supporting_photo = bool(session.get("evidence_photo_file_id") or session.get("image_key"))
 
     text = bot_messages.format_summary(
         category=category,
@@ -214,6 +228,50 @@ def _show_summary(
         supporting_photo=supporting_photo,
     )
     _say(client, chat_id, text, markup=bot_messages.summary_keyboard())
+
+
+def _needs_photo(session: dict) -> bool:
+    category = CATEGORIES.get(session.get("category"))
+    return bool(category and category.input_type == "image"
+                and not (session.get("image_key") or session.get("evidence_photo_file_id")))
+
+
+def _prompt_current(client: TelegramClient, chat_id: int, session: dict, now: datetime) -> None:
+    state = session.get("state")
+    if session.get("restart_pending"):
+        _say(client, chat_id, bot_messages.MSG_DRAFT_EXISTS, bot_messages.draft_keyboard())
+    elif state == session_service.State.SUMMARY:
+        _show_summary(client, chat_id, session, now)
+    elif state in (session_service.State.AWAITING_LOCATION, session_service.State.EDITING_LOCATION):
+        _say(client, chat_id, bot_messages.MSG_ASK_LOCATION, bot_messages.location_reply_keyboard())
+        if state == session_service.State.EDITING_LOCATION:
+            _say(client, chat_id, "Or tap Back to keep the saved location.",
+                 bot_messages.back_keyboard())
+    elif state == session_service.State.AWAITING_EVIDENCE:
+        if _needs_photo(session):
+            _say(client, chat_id, bot_messages.MSG_REQUIRED_PHOTO, bot_messages.cancel_keyboard())
+        else:
+            _say(client, chat_id, bot_messages.MSG_EVIDENCE_REMINDER,
+                 bot_messages.evidence_keyboard())
+    elif state == session_service.State.CHOOSING_CATEGORY:
+        _say(client, chat_id, bot_messages.MSG_CHOOSE_CATEGORY, bot_messages.category_keyboard())
+    elif state == session_service.State.EDITING_DESCRIPTION:
+        _say(client, chat_id, bot_messages.MSG_EDIT_DESCRIPTION, bot_messages.back_keyboard())
+    elif state == session_service.State.EDITING_PHOTO:
+        _say(client, chat_id, bot_messages.MSG_EDIT_PHOTO, bot_messages.back_keyboard())
+    else:
+        _say(client, chat_id, bot_messages.MSG_NEW_REPORT, bot_messages.cancel_keyboard())
+
+
+def _begin_report(client: TelegramClient, chat_id: int, session: dict | None) -> None:
+    if session and session.get("state") in _VALID_STATES:
+        session["restart_pending"] = True
+        session_service.save_session(chat_id, session)
+        _say(client, chat_id, bot_messages.MSG_DRAFT_EXISTS, bot_messages.draft_keyboard())
+        return
+    _discard(chat_id, session)
+    session_service.save_session(chat_id, session_service.new_session())
+    _say(client, chat_id, bot_messages.MSG_NEW_REPORT, bot_messages.cancel_keyboard())
 
 
 def _apply_location(
@@ -232,6 +290,7 @@ def _apply_location(
     session["latitude"] = lat
     session["longitude"] = lng
     session["address"] = _describe_location(db, lat, lng)
+    session.pop("return_state", None)
     session["state"] = session_service.State.SUMMARY.value
     session_service.save_session(inc.chat_id, session)
 
@@ -258,6 +317,12 @@ def _submit(
     if category is None or latitude is None or longitude is None:
         session_service.delete_session(inc.chat_id)
         _say(client, inc.chat_id, bot_messages.MSG_EXPIRED)
+        return
+
+    if _needs_photo(session):
+        session["state"] = session_service.State.AWAITING_EVIDENCE.value
+        session_service.save_session(inc.chat_id, session)
+        _prompt_current(client, inc.chat_id, session, now)
         return
 
     settings = get_settings()
@@ -334,7 +399,7 @@ def _submit(
             department=dept,
             sla_hours=sla_hours,
         ),
-        markup=bot_messages.receipt_keyboard(complaint.tracking_code),
+        markup=main_menu_keyboard(),
     )
 
 
@@ -349,16 +414,7 @@ def _handle_callback(
     data = inc.callback_data or ""
 
     if data == "menu:new":
-        _strip_buttons(client, inc)
-        _discard(inc.chat_id, session)
-        fresh = session_service.new_session()
-        session_service.save_session(inc.chat_id, fresh)
-        _say(
-            client,
-            inc.chat_id,
-            bot_messages.MSG_NEW_REPORT,
-            markup=bot_messages.cancel_keyboard(),
-        )
+        _begin_report(client, inc.chat_id, session)
         return
 
     if data == "menu:track":
@@ -376,6 +432,8 @@ def _handle_callback(
             client,
             inc.chat_id,
             bot_messages.format_my_complaints(recent),
+            markup=bot_messages.reports_keyboard(recent),
+            bind_prompt=False,
         )
         return
 
@@ -385,6 +443,16 @@ def _handle_callback(
             _say(client, inc.chat_id, bot_messages.MSG_TRACK_PROMPT)
             return
         _reply_status(db, client, inc, raw_code, now)
+        return
+
+    if (
+        session is not None
+        and data.startswith(("flow:", "evi:", "sub:", "edit:", "category:", "draft:"))
+        and session.get("prompt_message_id") is not None
+        and inc.message_id != session["prompt_message_id"]
+    ):
+        _strip_buttons(client, inc)
+        _say(client, inc.chat_id, bot_messages.MSG_STALE_BUTTON)
         return
 
     if data == "flow:cancel":
@@ -399,6 +467,9 @@ def _handle_callback(
         return
 
     if data in ("flow:retry_photo", "flow:retry_text"):
+        if session and session.get("state") == session_service.State.SUMMARY:
+            _say(client, inc.chat_id, bot_messages.MSG_STALE_BUTTON)
+            return
         _strip_buttons(client, inc)
         if session is None or session.get("state") not in _VALID_STATES:
             if session is not None:
@@ -425,6 +496,69 @@ def _handle_callback(
 
     state = session.get("state")
 
+    if data in ("draft:continue", "draft:discard") and session.get("restart_pending"):
+        session.pop("restart_pending")
+        if data == "draft:discard":
+            _discard(inc.chat_id, session)
+            _begin_report(client, inc.chat_id, None)
+        else:
+            session_service.save_session(inc.chat_id, session)
+            _prompt_current(client, inc.chat_id, session, now)
+        return
+
+    if session.get("restart_pending"):
+        _prompt_current(client, inc.chat_id, session, now)
+        return
+
+    edit_states = {
+        "edit:description": session_service.State.EDITING_DESCRIPTION,
+        "edit:photo": session_service.State.EDITING_PHOTO,
+        "edit:location": session_service.State.EDITING_LOCATION,
+        "edit:category": session_service.State.CHOOSING_CATEGORY,
+    }
+    if data in edit_states:
+        allowed = state == session_service.State.SUMMARY or (
+            data == "edit:category" and session.get("category")
+            and state in (session_service.State.AWAITING_EVIDENCE,
+                          session_service.State.AWAITING_LOCATION)
+        )
+        if allowed:
+            session["return_state"] = state
+            session["state"] = edit_states[data].value
+            session_service.save_session(inc.chat_id, session)
+        _prompt_current(client, inc.chat_id, session, now)
+        return
+
+    if data == "edit:back" and session.get("return_state"):
+        session["state"] = session.pop("return_state")
+        session_service.save_session(inc.chat_id, session)
+        if state == session_service.State.EDITING_LOCATION:
+            _say(client, inc.chat_id, "📍 Saved location kept.", main_menu_keyboard())
+        _prompt_current(client, inc.chat_id, session, now)
+        return
+
+    if data.startswith("category:") and state == session_service.State.CHOOSING_CATEGORY:
+        choice = data.partition(":")[2]
+        names = list(CATEGORIES)
+        if not choice.isdigit() or int(choice) >= len(names):
+            _prompt_current(client, inc.chat_id, session, now)
+            return
+        session["category"] = names[int(choice)]
+        session["needs_review"] = True
+        session["confidence"] = 0.0
+        previous = session.pop("return_state", session_service.State.AWAITING_LOCATION.value)
+        if _needs_photo(session):
+            session["state"] = session_service.State.AWAITING_EVIDENCE.value
+        elif previous == session_service.State.SUMMARY:
+            session["state"] = previous
+        elif session.get("image_key") or session.get("evidence_photo_file_id"):
+            session["state"] = session_service.State.AWAITING_LOCATION.value
+        else:
+            session["state"] = session_service.State.AWAITING_EVIDENCE.value
+        session_service.save_session(inc.chat_id, session)
+        _prompt_current(client, inc.chat_id, session, now)
+        return
+
     if data == "flow:confirm":
         if state == session_service.State.AWAITING_LOCATION:
             _strip_buttons(client, inc)
@@ -444,7 +578,7 @@ def _handle_callback(
                 markup=bot_messages.evidence_keyboard(),
             )
             return
-        _say(client, inc.chat_id, bot_messages.MSG_USE_BUTTONS)
+        _prompt_current(client, inc.chat_id, session, now)
         return
 
     if data == "flow:rewrite":
@@ -452,7 +586,7 @@ def _handle_callback(
             session_service.State.AWAITING_EVIDENCE,
             session_service.State.AWAITING_INPUT,
         ):
-            _say(client, inc.chat_id, bot_messages.MSG_USE_BUTTONS)
+            _prompt_current(client, inc.chat_id, session, now)
             return
         _strip_buttons(client, inc)
         _reset_to_awaiting_input(session)
@@ -467,14 +601,14 @@ def _handle_callback(
 
     if data == "sub:yes":
         if state != session_service.State.SUMMARY:
-            _say(client, inc.chat_id, bot_messages.MSG_USE_BUTTONS)
+            _prompt_current(client, inc.chat_id, session, now)
             return
         _submit(db, client, inc, session, now, commit)
         return
 
     if data == "sub:no":
         if state != session_service.State.SUMMARY:
-            _say(client, inc.chat_id, bot_messages.MSG_USE_BUTTONS)
+            _prompt_current(client, inc.chat_id, session, now)
             return
         _strip_buttons(client, inc)
         _discard(inc.chat_id, session)
@@ -488,14 +622,17 @@ def _handle_callback(
 
     if data == "evi:add":
         if state != session_service.State.AWAITING_EVIDENCE:
-            _say(client, inc.chat_id, bot_messages.MSG_USE_BUTTONS)
+            _prompt_current(client, inc.chat_id, session, now)
             return
         _say(client, inc.chat_id, "📷 Please send the photo now.")
         return
 
     if data == "evi:skip":
+        if _needs_photo(session):
+            _prompt_current(client, inc.chat_id, session, now)
+            return
         if state != session_service.State.AWAITING_EVIDENCE:
-            _say(client, inc.chat_id, bot_messages.MSG_USE_BUTTONS)
+            _prompt_current(client, inc.chat_id, session, now)
             return
         _strip_buttons(client, inc)
         session["state"] = session_service.State.AWAITING_LOCATION.value
@@ -508,7 +645,7 @@ def _handle_callback(
         )
         return
 
-    _say(client, inc.chat_id, bot_messages.MSG_USE_BUTTONS)
+    _prompt_current(client, inc.chat_id, session, now)
 
 
 def _handle_message_in_state(
@@ -521,7 +658,7 @@ def _handle_message_in_state(
 ) -> None:
     state = session.get("state")
 
-    if state == session_service.State.AWAITING_EVIDENCE:
+    if state in (session_service.State.AWAITING_EVIDENCE, session_service.State.EDITING_PHOTO):
         if inc.photo_file_id is not None:
             settings = get_settings()
             _typing(client, inc.chat_id)
@@ -544,7 +681,7 @@ def _handle_message_in_state(
                 return
 
             try:
-                image_service.validate_image(
+                image = image_service.validate_image(
                     data, max_bytes=settings.max_upload_bytes
                 )
             except image_service.ImageRejected as exc:
@@ -556,29 +693,47 @@ def _handle_message_in_state(
                 _say(client, inc.chat_id, bot_messages.MSG_IMAGE_REJECTED)
                 return
 
-            session["evidence_photo_file_id"] = inc.photo_file_id
-            session["state"] = session_service.State.AWAITING_LOCATION.value
+            if state == session_service.State.EDITING_PHOTO:
+                key = f"complaints/{uuid.uuid4()}/photo.{image.extension}"
+                try:
+                    storage_service.get_storage().put_object(key, data, image.content_type)
+                except storage_service.StorageError:
+                    _say(client, inc.chat_id, bot_messages.MSG_STORAGE_DOWN)
+                    return
+                _delete_session_image(session)
+                session["image_key"] = key
+                session["evidence_photo_file_id"] = None
+                session["needs_review"] = True
+                session["state"] = session.pop("return_state", session_service.State.SUMMARY.value)
+            else:
+                session["evidence_photo_file_id"] = inc.photo_file_id
+                session["state"] = (
+                    session_service.State.SUMMARY.value
+                    if session.get("latitude") is not None and session.get("longitude") is not None
+                    else session_service.State.AWAITING_LOCATION.value
+                )
             session_service.save_session(inc.chat_id, session)
-
-            _say(
-                client,
-                inc.chat_id,
-                bot_messages.MSG_ASK_LOCATION,
-                markup=bot_messages.location_reply_keyboard(),
-            )
+            _prompt_current(client, inc.chat_id, session, now)
             return
 
-        _say(
-            client,
-            inc.chat_id,
-            bot_messages.MSG_EVIDENCE_REMINDER,
-            markup=bot_messages.evidence_keyboard(),
-        )
+        _prompt_current(client, inc.chat_id, session, now)
         return
 
-    if state == session_service.State.AWAITING_LOCATION:
+    if state == session_service.State.EDITING_DESCRIPTION:
+        text = (inc.text or "").strip()
+        if 5 <= len(text) <= 1000:
+            session["description"] = text
+            session["state"] = session.pop("return_state", session_service.State.SUMMARY.value)
+            session_service.save_session(inc.chat_id, session)
+        _prompt_current(client, inc.chat_id, session, now)
+        return
+
+    if state in (session_service.State.AWAITING_LOCATION, session_service.State.EDITING_LOCATION):
         if inc.latitude is not None and inc.longitude is not None:
             _apply_location(db, client, inc, session, now)
+            return
+        if state == session_service.State.EDITING_LOCATION:
+            _prompt_current(client, inc.chat_id, session, now)
             return
         _say(
             client,
@@ -604,13 +759,13 @@ def _handle_message_in_state(
             return
 
         if inc.photo_file_id is not None:
-            _say(client, inc.chat_id, bot_messages.MSG_USE_BUTTONS)
+            _prompt_current(client, inc.chat_id, session, now)
             return
 
-        _say(client, inc.chat_id, bot_messages.MSG_USE_BUTTONS)
+        _prompt_current(client, inc.chat_id, session, now)
         return
 
-    _say(client, inc.chat_id, bot_messages.MSG_USE_BUTTONS)
+    _prompt_current(client, inc.chat_id, session, now)
 
 
 def _handle_new_input(
@@ -815,6 +970,9 @@ def handle_update(
         session = session_service.load_session(inc.chat_id)
 
         if intent == "start":
+            if session:
+                _begin_report(client, inc.chat_id, session)
+                return
             _discard(inc.chat_id, session)
             _say(
                 client,
@@ -825,15 +983,7 @@ def handle_update(
             return
 
         if intent == "new":
-            _discard(inc.chat_id, session)
-            fresh = session_service.new_session()
-            session_service.save_session(inc.chat_id, fresh)
-            _say(
-                client,
-                inc.chat_id,
-                bot_messages.MSG_NEW_REPORT,
-                markup=bot_messages.cancel_keyboard(),
-            )
+            _begin_report(client, inc.chat_id, session)
             return
 
         if intent == "help":
@@ -873,6 +1023,8 @@ def handle_update(
                 client,
                 inc.chat_id,
                 bot_messages.format_my_complaints(recent),
+                markup=bot_messages.reports_keyboard(recent),
+                bind_prompt=False,
             )
             return
 
@@ -889,6 +1041,15 @@ def handle_update(
         _say(client, inc.chat_id, bot_messages.MSG_EXPIRED)
         return
 
+    # Tracking is read-only and works at every step without overwriting the draft.
+    if has_text and TRACKING_CODE.fullmatch(inc.text.strip()):
+        _reply_status(db, client, inc, inc.text.strip(), now)
+        return
+
+    if session and session.get("restart_pending"):
+        _prompt_current(client, inc.chat_id, session, now)
+        return
+
     # In AWAITING_EVIDENCE, handle any incoming message (photo advances, non-photo gets reminder)
     if (
         session is not None
@@ -898,17 +1059,8 @@ def handle_update(
         return
 
     if not (has_photo or has_text or has_location):
+        _prompt_current(client, inc.chat_id, session or session_service.new_session(), now)
         return
-
-    # Direct tracking code lookup when no session or in AWAITING_INPUT
-    if has_text and (
-        session is None
-        or session.get("state") == session_service.State.AWAITING_INPUT
-    ):
-        trimmed = inc.text.strip()
-        if TRACKING_CODE.match(trimmed):
-            _reply_status(db, client, inc, trimmed, now)
-            return
 
     if session is None:
         if has_photo or has_text:
@@ -924,11 +1076,16 @@ def handle_update(
         if has_photo or has_text:
             _handle_new_input(db, client, inc, session)
             return
+        _prompt_current(client, inc.chat_id, session, now)
         return
 
     if state in (
         session_service.State.AWAITING_LOCATION,
         session_service.State.SUMMARY,
+        session_service.State.EDITING_DESCRIPTION,
+        session_service.State.EDITING_PHOTO,
+        session_service.State.EDITING_LOCATION,
+        session_service.State.CHOOSING_CATEGORY,
     ):
         _handle_message_in_state(db, client, inc, session, now, commit)
         return
