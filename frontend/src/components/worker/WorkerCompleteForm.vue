@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import AppIcon from '../AppIcon.vue'
+import WorkerCameraCapture from './WorkerCameraCapture.vue'
 import ErrorAlert from '../ErrorAlert.vue'
 import LoadingSpinner from '../LoadingSpinner.vue'
 import { completeTask } from '../../api/complaintsApi'
@@ -23,6 +24,7 @@ const preparedPhoto = ref(null)
 const previewUrl = ref('')
 const isPreparingPhoto = ref(false)
 const photoError = ref('')
+const cameraActive = ref(false)
 
 const note = ref('')
 const noteTouched = ref(false)
@@ -60,6 +62,7 @@ const canSubmit = computed(
     Boolean(preparedPhoto.value) &&
     isNoteValid.value &&
     !isPreparingPhoto.value &&
+    !cameraActive.value &&
     !isSubmitting.value,
 )
 
@@ -88,6 +91,10 @@ function clearPhoto() {
 
 async function onFileChange(event) {
   const file = event?.target?.files?.[0]
+  await preparePhoto(file)
+}
+
+async function preparePhoto(file) {
   if (!file) return
 
   photoError.value = ''
@@ -133,7 +140,7 @@ async function onFileChange(event) {
 }
 
 async function handleSubmit() {
-  if (isSubmitting.value || isPreparingPhoto.value) return
+  if (isSubmitting.value || isPreparingPhoto.value || cameraActive.value) return
 
   submitAttempted.value = true
   submitError.value = ''
@@ -216,23 +223,29 @@ onBeforeUnmount(() => {
           />
         </div>
 
+        <WorkerCameraCapture
+          :disabled="isPreparingPhoto || isSubmitting"
+          :has-photo="Boolean(previewUrl)"
+          @photo="preparePhoto"
+          @active="cameraActive = $event"
+        />
+
         <label
           for="complete-photo-input"
           class="btn btn-outline-primary worker-complete-form__btn worker-complete-form__photo-picker d-inline-flex align-items-center justify-content-center gap-2 w-100"
-          :class="{ disabled: isPreparingPhoto || isSubmitting }"
+          :class="{ disabled: isPreparingPhoto || isSubmitting || cameraActive }"
         >
           <AppIcon name="camera" :size="20" />
-          <span>{{ previewUrl ? 'Retake' : 'Take photo' }}</span>
+          <span>Choose photo</span>
           <!-- The actual input receives the user's tap, including in installed mobile PWAs. -->
           <input
             id="complete-photo-input"
             ref="fileInputRef"
             type="file"
             accept="image/*"
-            capture="environment"
             aria-label="Photo of the finished work"
             class="worker-complete-form__photo-input"
-            :disabled="isPreparingPhoto || isSubmitting"
+            :disabled="isPreparingPhoto || isSubmitting || cameraActive"
             @change="onFileChange"
           />
         </label>
