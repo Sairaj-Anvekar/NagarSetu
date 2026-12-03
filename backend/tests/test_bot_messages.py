@@ -58,7 +58,7 @@ def test_message_constants_non_empty_and_v2_wording() -> None:
         bot_messages.MSG_TEXT_OUT_OF_SCOPE.lower()
     )
     assert "Report timed out" in bot_messages.MSG_EXPIRED
-    assert "Nothing was saved. Tap Report a Problem to start again." in bot_messages.MSG_EXPIRED
+    assert "Nothing was saved. Tap Raise a Complaint to start again." in bot_messages.MSG_EXPIRED
     assert "Cancelled" in bot_messages.MSG_CANCELLED
     assert "Nothing was saved." in bot_messages.MSG_CANCELLED
     assert (
@@ -235,7 +235,7 @@ def test_format_status() -> None:
 def test_format_my_complaints() -> None:
     empty_text = bot_messages.format_my_complaints([])
     assert "not submitted any reports yet" in empty_text
-    assert "Report a Problem" in empty_text
+    assert "Raise a Complaint" in empty_text
 
     complaints = [
         SimpleNamespace(
@@ -278,7 +278,7 @@ def test_keyboards_callback_data_and_structure() -> None:
         for row in bot_messages.welcome_keyboard()["inline_keyboard"]
         for b in row
     ] == [
-        ("📝 Report a Problem", "menu:new"),
+        ("Raise a Complaint", "menu:new"),
         ("🔎 Track", "menu:track"),
         ("📋 My Reports", "menu:mine"),
     ]
@@ -295,6 +295,7 @@ def test_keyboards_callback_data_and_structure() -> None:
         for b in row
     ] == [
         ("✅ Yes, that's right", "flow:confirm"),
+        ("That's not right", "edit:category"),
         ("🔁 Send another photo", "flow:retry_photo"),
     ]
 
@@ -313,6 +314,7 @@ def test_keyboards_callback_data_and_structure() -> None:
         for b in row
     ] == [
         ("✅ Yes, that's right", "flow:confirm"),
+        ("That's not right", "edit:category"),
         ("✍️ Rewrite message", "flow:rewrite"),
     ]
 
@@ -341,6 +343,10 @@ def test_keyboards_callback_data_and_structure() -> None:
     ] == [
         ("✅ Submit", "sub:yes"),
         ("✖ Cancel", "sub:no"),
+        ("Change location", "edit:location"),
+        ("Edit description", "edit:description"),
+        ("Replace photo", "edit:photo"),
+        ("Change category", "edit:category"),
     ]
 
     assert [
@@ -349,7 +355,7 @@ def test_keyboards_callback_data_and_structure() -> None:
         for b in row
     ] == [
         ("🔎 Track this report", "trk:GRV-2026-AB12"),
-        ("📝 Report another", "menu:new"),
+        ("Raise a Complaint", "menu:new"),
     ]
 
     loc_kb = bot_messages.location_reply_keyboard()

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+from html.parser import HTMLParser
 from typing import Any
 
 import httpx
@@ -12,6 +13,17 @@ logging.getLogger("httpcore").setLevel(logging.WARNING)
 
 class TelegramError(Exception):
     pass
+
+
+class _PlainText(HTMLParser):
+    """Decode HTML safely when an oversized message needs a plain-text fallback."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.parts: list[str] = []
+
+    def handle_data(self, data: str) -> None:
+        self.parts.append(data)
 
 
 @dataclass(frozen=True)
@@ -175,8 +187,8 @@ def remove_keyboard() -> dict:
 def main_menu_keyboard() -> dict:
     return {
         "keyboard": [
-            [{"text": "Lodge Complaint"}, {"text": "Track Complaint"}],
-            [{"text": "My Complaints"}],
+            [{"text": "Raise a Complaint"}, {"text": "🔎 Track"}],
+            [{"text": "📋 My Reports"}],
         ],
         "resize_keyboard": True,
         "is_persistent": True,
@@ -265,11 +277,20 @@ class TelegramClient:
         chat_id: int,
         text: str,
         reply_markup: dict | None = None,
+        parse_mode: str | None = None,
     ) -> dict:
+        if parse_mode == "HTML" and len(text) > 4000:
+            # Never slice through an HTML tag or entity: Telegram rejects it.
+            plain = _PlainText()
+            plain.feed(text)
+            text = "".join(plain.parts)
+            parse_mode = None
         payload: dict[str, Any] = {
             "chat_id": chat_id,
             "text": text[:4000],
         }
+        if parse_mode is not None:
+            payload["parse_mode"] = parse_mode
         if reply_markup is not None:
             payload["reply_markup"] = reply_markup
         res = self._call("sendMessage", json=payload)

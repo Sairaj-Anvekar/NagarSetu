@@ -1,0 +1,35 @@
+{
+    auto_https off
+    admin off
+}
+
+:80 {
+    @api path /api/v1 /api/v1/*
+    handle @api {
+        reverse_proxy backend:8000
+    }
+
+    # Keep the signed bucket path and public Host header intact.
+    @media {
+        path /nagarsetu-media/*
+        method GET HEAD
+        query X-Amz-Algorithm=AWS4-HMAC-SHA256
+    }
+    handle @media {
+        reverse_proxy floci:4566 {
+            header_up Host {http.request.host}
+        }
+    }
+
+    @blockedStorage path /nagarsetu-media /nagarsetu-media/*
+    handle @blockedStorage {
+        respond "Not found" 404
+    }
+
+    handle {
+        root * /srv
+        header Cache-Control "no-cache"
+        try_files {path} /index.html
+        file_server
+    }
+}

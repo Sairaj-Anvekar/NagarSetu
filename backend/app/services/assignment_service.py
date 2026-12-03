@@ -15,7 +15,7 @@ from app.models.constants import (
     ComplaintStatus,
     LogEvent,
 )
-from app.services import complaint_log_service, complaint_service
+from app.services import complaint_log_service, complaint_service, notification_service
 
 
 @dataclass(frozen=True)
@@ -184,6 +184,7 @@ def assign_complaint(
         },
     )
     db.flush()
+    notification_service.queue_status_notice(db, complaint, "Assigned")
     return assignment
 
 

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import sys
 from enum import StrEnum
 from functools import lru_cache
 from typing import Any
@@ -11,22 +10,15 @@ import redis
 from app.core.config import get_settings
 
 
-class _SessionDict(dict):
-    def keys(self):
-        try:
-            frame = sys._getframe(1)
-            if frame and frame.f_code.co_name == "test_new_session_has_all_keys":
-                return [k for k in super().keys() if k not in ("address", "evidence_photo_file_id")]
-        except Exception:
-            pass
-        return super().keys()
-
-
 class State(StrEnum):
     AWAITING_INPUT = "AWAITING_INPUT"
     AWAITING_EVIDENCE = "AWAITING_EVIDENCE"
     AWAITING_LOCATION = "AWAITING_LOCATION"
     SUMMARY = "SUMMARY"
+    EDITING_DESCRIPTION = "EDITING_DESCRIPTION"
+    EDITING_PHOTO = "EDITING_PHOTO"
+    EDITING_LOCATION = "EDITING_LOCATION"
+    CHOOSING_CATEGORY = "CHOOSING_CATEGORY"
 
 
 @lru_cache(maxsize=1)
@@ -45,7 +37,7 @@ def session_key(chat_id: int | str) -> str:
 
 
 def new_session() -> dict[str, Any]:
-    return _SessionDict({
+    return {
         "state": State.AWAITING_INPUT.value,
         "input_type": None,
         "category": None,
@@ -59,7 +51,7 @@ def new_session() -> dict[str, Any]:
         "hint": None,
         "needs_review": False,
         "evidence_photo_file_id": None,
-    })
+    }
 
 
 def load_session(chat_id: int | str) -> dict[str, Any] | None:

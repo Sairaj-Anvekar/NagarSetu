@@ -237,6 +237,31 @@ def test_send_photo_multipart_and_caption_truncation():
     assert b"B" * 1001 not in req.content
 
 
+@pytest.mark.parametrize("oversized", [False, True])
+def test_html_message_rendering_and_safe_length_fallback(oversized):
+    requests = []
+
+    def handler(request):
+        requests.append(json.loads(request.content))
+        return httpx.Response(200, json={"ok": True, "result": {"message_id": 1}})
+
+    text = "<b>NagarSetu</b> — Solid Waste &amp; Garbage"
+    if oversized:
+        text = "<b>" + "A" * 3990 + " &amp; garbage</b>"
+    with httpx.Client(transport=httpx.MockTransport(handler)) as http_client:
+        client = TelegramClient(token=TOKEN, client=http_client)
+        client.send_message(12345, text, parse_mode="HTML")
+    body = requests[0]
+    if oversized:
+        assert "parse_mode" not in body
+        assert "<b>" not in body["text"]
+        assert "&amp;" not in body["text"]
+        assert len(body["text"]) <= 4000
+    else:
+        assert body["parse_mode"] == "HTML"
+        assert body["text"] == text
+
+
 def test_ok_false_raises_telegram_error_with_description():
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(

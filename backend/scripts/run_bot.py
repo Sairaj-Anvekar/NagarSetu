@@ -91,7 +91,6 @@ def main() -> None:
     try:
         client.set_my_commands(
             [
-                ("new", "Report a problem"),
                 ("status", "Check a complaint: /status CODE"),
                 ("mycomplaints", "See your recent complaints"),
                 ("help", "How to use this bot"),

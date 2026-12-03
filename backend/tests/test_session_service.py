@@ -65,6 +65,8 @@ def test_new_session_has_all_keys():
         "longitude",
         "hint",
         "needs_review",
+        "address",
+        "evidence_photo_file_id",
     }
     assert set(session.keys()) == expected_keys
     for k in expected_keys:
@@ -181,5 +183,9 @@ def test_state_enum_has_only_valid_live_states():
         "AWAITING_EVIDENCE",
         "AWAITING_LOCATION",
         "SUMMARY",
+        "EDITING_DESCRIPTION",
+        "EDITING_PHOTO",
+        "EDITING_LOCATION",
+        "CHOOSING_CATEGORY",
     ]
 

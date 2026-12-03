@@ -85,10 +85,10 @@ WELCOME_TEXT = (
 
 HELP_TEXT = (
     "ℹ️ <b>How NagarSetu helps</b>\n\n"
-    "📝 <b>Report a Problem</b> — submit a civic issue\n"
+    "📝 <b>Raise a Complaint</b> — submit a civic issue\n"
     "🔎 <b>Track</b> — check status with your tracking ID\n"
     "📋 <b>My Reports</b> — view your recent reports\n\n"
-    "Commands: /new, /status CODE, /mycomplaints, /cancel"
+    "Commands: /status CODE, /mycomplaints, /cancel"
 )
 
 MSG_NEW_REPORT = (
@@ -125,10 +125,16 @@ MSG_OUTSIDE_SERVICE_AREA = (
 
 MSG_EXPIRED = (
     "⏱ <b>Report timed out</b>\n"
-    "Nothing was saved. Tap Report a Problem to start again."
+    "Nothing was saved. Tap Raise a Complaint to start again."
 )
 
 MSG_USE_BUTTONS = "👆 Please use the buttons, or send a photo or text."
+MSG_STALE_BUTTON = "This button belongs to an earlier step. Please use the latest report prompt."
+MSG_DRAFT_EXISTS = "You have an unfinished report. Continue it, or discard it and start again?"
+MSG_EDIT_DESCRIPTION = "✍️ Send the updated description (5–1000 characters), or tap Back."
+MSG_EDIT_PHOTO = "📷 Send a replacement photo, or tap Back to keep the current photo."
+MSG_CHOOSE_CATEGORY = "🗂 Choose the category that best matches the problem, or tap Back."
+MSG_REQUIRED_PHOTO = "📷 This category needs a photo. Please send one showing the problem."
 
 MSG_CANCELLED = (
     "🛑 <b>Cancelled</b>\n"
@@ -310,7 +316,8 @@ def format_submitted(
         f"🎫 Tracking ID: <b>{escape_text(code)}</b>\n"
         f"🏢 Department: {dept_line}\n"
         f"⏳ Target: {target_line}\n"
-        "📌 Status: Submitted"
+        "📌 Status: Submitted\n\n"
+        "Thank you, citizen! Together, we make Solapur better. 🙏"
     )
 
 
@@ -347,7 +354,7 @@ def format_my_complaints(complaints: list[SimpleNamespace | Any]) -> str:
     if not complaints:
         return (
             "📭 You have not submitted any reports yet. "
-            "Tap <b>Report a Problem</b> to start."
+            "Tap <b>Raise a Complaint</b> to start."
         )
     items = []
     for c in complaints:
@@ -362,7 +369,7 @@ def format_my_complaints(complaints: list[SimpleNamespace | Any]) -> str:
 def welcome_keyboard() -> dict:
     return inline_keyboard(
         [
-            [("📝 Report a Problem", "menu:new")],
+            [("Raise a Complaint", "menu:new")],
             [("🔎 Track", "menu:track"), ("📋 My Reports", "menu:mine")],
         ]
     )
@@ -380,6 +387,7 @@ def photo_understood_keyboard() -> dict:
     return inline_keyboard(
         [
             [("✅ Yes, that's right", "flow:confirm")],
+            [("That's not right", "edit:category")],
             [("🔁 Send another photo", "flow:retry_photo")],
         ]
     )
@@ -397,6 +405,7 @@ def text_understood_keyboard() -> dict:
     return inline_keyboard(
         [
             [("✅ Yes, that's right", "flow:confirm")],
+            [("That's not right", "edit:category")],
             [("✍️ Rewrite message", "flow:rewrite")],
         ]
     )
@@ -433,6 +442,8 @@ def summary_keyboard() -> dict:
     return inline_keyboard(
         [
             [("✅ Submit", "sub:yes"), ("✖ Cancel", "sub:no")],
+            [("Change location", "edit:location"), ("Edit description", "edit:description")],
+            [("Replace photo", "edit:photo"), ("Change category", "edit:category")],
         ]
     )
 
@@ -441,6 +452,30 @@ def receipt_keyboard(code: str) -> dict:
     return inline_keyboard(
         [
             [("🔎 Track this report", f"trk:{code}")],
-            [("📝 Report another", "menu:new")],
+            [("Raise a Complaint", "menu:new")],
         ]
     )
+
+
+def back_keyboard() -> dict:
+    return inline_keyboard([[("Back", "edit:back")]])
+
+
+def draft_keyboard() -> dict:
+    return inline_keyboard([
+        [("Continue draft", "draft:continue")],
+        [("Discard and start again", "draft:discard")],
+    ])
+
+
+def category_keyboard() -> dict:
+    return inline_keyboard(
+        [[(name, f"category:{index}")] for index, name in enumerate(CATEGORIES)]
+        + [[("Back", "edit:back")]]
+    )
+
+
+def reports_keyboard(complaints: list[Any]) -> dict:
+    return inline_keyboard([
+        [(c.tracking_code, f"trk:{c.tracking_code}")] for c in complaints
+    ])
