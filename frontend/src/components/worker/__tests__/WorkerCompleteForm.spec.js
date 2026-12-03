@@ -31,12 +31,12 @@ describe('WorkerCompleteForm — Photo & Note Validation', () => {
     vi.restoreAllMocks()
   })
 
-  it('renders file input with accept="image/*" and capture="environment"', () => {
+  it('offers a gallery input without forcing native camera capture', () => {
     const wrapper = mount(WorkerCompleteForm, { props: { taskId: 'task-1' } })
     const input = wrapper.get('.worker-complete-form__photo-picker input[type="file"]')
 
     expect(input.attributes('accept')).toBe('image/*')
-    expect(input.attributes('capture')).toBe('environment')
+    expect(input.attributes('capture')).toBeUndefined()
     expect(input.attributes('aria-label')).toBe('Photo of the finished work')
     expect(input.classes()).not.toContain('visually-hidden')
     expect(input.attributes('disabled')).toBeUndefined()
@@ -77,7 +77,7 @@ describe('WorkerCompleteForm — Photo & Note Validation', () => {
     await noteEl.setValue('a'.repeat(501))
     expect(submitBtn.attributes('disabled')).toBeDefined()
 
-    expect(wrapper.get('.worker-complete-form__photo-picker').text()).toContain('Retake')
+    expect(wrapper.text()).toContain('Retake photo')
     await wrapper.get('input[type="file"]').trigger('cancel')
     expect(wrapper.get('img').attributes('src')).toBe('blob:preview-1')
     expect(URL.revokeObjectURL).not.toHaveBeenCalled()
