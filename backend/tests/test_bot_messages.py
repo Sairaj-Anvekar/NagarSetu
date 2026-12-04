@@ -238,7 +238,10 @@ def test_format_status() -> None:
     assert "Resolved:" not in text_submitted
     assert "Reported: 10 Nov 2026" in text_submitted.splitlines()
     assert "Target: 12 Nov 2026" in text_submitted.splitlines()
-    assert bot_messages.format_ist(datetime(2026, 11, 10, 20, 0, tzinfo=UTC), date_only=True) == "11 Nov 2026"
+    assert (
+        bot_messages.format_ist(datetime(2026, 11, 10, 20, 0, tzinfo=UTC), date_only=True)
+        == "11 Nov 2026"
+    )
     for text in (text_completed, text_in_progress, text_submitted):
         assert text.index("Current status:") < text.index("Category:")
         assert sum(text.count(dot) for dot in ("🟡", "🔵", "🟢")) == 1
