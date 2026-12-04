@@ -978,7 +978,7 @@ def handle_update(
                 client,
                 inc.chat_id,
                 bot_messages.WELCOME_TEXT,
-                markup=bot_messages.welcome_keyboard(),
+                markup=main_menu_keyboard(),
             )
             return
 
