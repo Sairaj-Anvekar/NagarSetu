@@ -322,6 +322,20 @@ def _assert_message_invariants(fake_client: FakeClient) -> None:
         assert "token" not in text.lower() or "tracking" in text.lower()
 
 
+def test_command_start_refreshes_persistent_menu(
+    fake_db: FakeDB,
+    fake_client: FakeClient,
+    fake_redis: FakeRedis,
+) -> None:
+    bot_handler.handle_update(fake_db, fake_client, _msg_update(text="/start"))
+    message = fake_client.sent_messages[-1]
+    assert message["text"] == bot_messages.WELCOME_TEXT
+    assert message["reply_markup"] == bot_messages.main_menu_keyboard()
+    assert [button["text"] for row in message["reply_markup"]["keyboard"] for button in row] == [
+        "Raise a Complaint", "📋 My Reports",
+    ]
+
+
 def test_command_start_preserves_unfinished_draft(
     fake_db: FakeDB,
     fake_client: FakeClient,
@@ -453,7 +467,7 @@ def test_direct_tracking_code_lookup(
     # Found case
     bot_handler.handle_update(fake_db, fake_client, _msg_update(text="grv-2026-ab12"))
     text = fake_client.sent_messages[-1]["text"]
-    assert "Status: Submitted" in text
+    assert "<b>Current status: Submitted</b>" in text
     assert "GRV-2026-AB12" in text
 
     # Not found case
@@ -1192,7 +1206,7 @@ def test_status_command_found(
     )
 
     text = fake_client.sent_messages[-1]["text"]
-    assert "Status: Submitted" in text
+    assert "<b>Current status: Submitted</b>" in text
     assert "Roads" in text
     _assert_message_invariants(fake_client)
 
@@ -2030,8 +2044,8 @@ def test_v2_new_button_callbacks_and_out_of_scope(
         fake_db, fake_client, _cb_update(update_id=3, callback_data="trk:GRV-2026-AB12")
     )
     track_text = fake_client.sent_messages[-1]["text"]
-    assert "🟡 Submitted → 🔵 In Progress → 🟢 Completed" in track_text
-    assert "▲" in track_text
+    assert "→" not in track_text
+    assert "▲" not in track_text
 
     # Out of scope shows [Describe again] [Cancel], creates no complaint, and flow:retry_text works
     classification_service.set_text_classifier(lambda text: ("Out of Scope", 0.95))

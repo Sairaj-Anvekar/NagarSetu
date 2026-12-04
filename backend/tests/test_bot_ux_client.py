@@ -18,7 +18,6 @@ def test_main_menu_keyboard() -> None:
     assert len(kb["keyboard"]) == 2
     assert kb["keyboard"][0] == [
         {"text": "Raise a Complaint"},
-        {"text": "🔎 Track"},
     ]
     assert kb["keyboard"][1] == [
         {"text": "📋 My Reports"},

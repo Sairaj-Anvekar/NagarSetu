@@ -187,7 +187,7 @@ def remove_keyboard() -> dict:
 def main_menu_keyboard() -> dict:
     return {
         "keyboard": [
-            [{"text": "Raise a Complaint"}, {"text": "🔎 Track"}],
+            [{"text": "Raise a Complaint"}],
             [{"text": "📋 My Reports"}],
         ],
         "resize_keyboard": True,

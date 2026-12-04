@@ -195,9 +195,11 @@ def test_format_status() -> None:
         resolved_at=datetime(2026, 11, 11, 8, 30, tzinfo=UTC),
     )
     text_completed = bot_messages.format_status(completed_complaint)
-    assert "📌 Status: Completed" in text_completed
-    assert "🟡 Submitted → 🔵 In Progress → 🟢 Completed" in text_completed
-    assert "▲" in text_completed
+    assert "🟢 <b>Current status: Completed</b>" in text_completed
+    assert "Submitted" not in text_completed
+    assert "In Progress" not in text_completed
+    assert "▲" not in text_completed
+    assert "→" not in text_completed
     assert "Reported:" in text_completed
     assert "Target:" in text_completed
     assert "Resolved:" in text_completed
@@ -211,10 +213,12 @@ def test_format_status() -> None:
         resolved_at=None,
     )
     text_in_progress = bot_messages.format_status(in_progress_complaint)
-    assert "📌 Status: In-Progress" in text_in_progress
-    assert "🟡 Submitted → 🔵 In Progress → 🟢 Completed" in text_in_progress
+    assert "🔵 <b>Current status: In Progress</b>" in text_in_progress
+    assert "Submitted" not in text_in_progress
+    assert "Completed" not in text_in_progress
     assert "Potholes &amp; Road Damage" in text_in_progress
-    assert "▲" in text_in_progress
+    assert "▲" not in text_in_progress
+    assert "→" not in text_in_progress
     assert "Resolved:" not in text_in_progress
 
     submitted_complaint = SimpleNamespace(
@@ -226,10 +230,22 @@ def test_format_status() -> None:
         resolved_at=None,
     )
     text_submitted = bot_messages.format_status(submitted_complaint)
-    assert "📌 Status: Submitted" in text_submitted
-    assert "🟡 Submitted → 🔵 In Progress → 🟢 Completed" in text_submitted
-    assert "▲" in text_submitted
+    assert "🟡 <b>Current status: Submitted</b>" in text_submitted
+    assert "In Progress" not in text_submitted
+    assert "Completed" not in text_submitted
+    assert "▲" not in text_submitted
+    assert "→" not in text_submitted
     assert "Resolved:" not in text_submitted
+    assert "Reported: 10 Nov 2026" in text_submitted.splitlines()
+    assert "Target: 12 Nov 2026" in text_submitted.splitlines()
+    assert (
+        bot_messages.format_ist(datetime(2026, 11, 10, 20, 0, tzinfo=UTC), date_only=True)
+        == "11 Nov 2026"
+    )
+    for text in (text_completed, text_in_progress, text_submitted):
+        assert text.index("Current status:") < text.index("Category:")
+        assert sum(text.count(dot) for dot in ("🟡", "🔵", "🟢")) == 1
+        assert not any(icon in text for icon in ("🔎", "🗂", "📌", "🕒", "⏳", "✅"))
 
 
 def test_format_my_complaints() -> None:
@@ -279,7 +295,6 @@ def test_keyboards_callback_data_and_structure() -> None:
         for b in row
     ] == [
         ("Raise a Complaint", "menu:new"),
-        ("🔎 Track", "menu:track"),
         ("📋 My Reports", "menu:mine"),
     ]
 

@@ -70,12 +70,6 @@ _STATUS_DOTS = {
     "Completed": "🟢",
 }
 
-_TRACK_MARKERS = {
-    "Submitted": "     ▲",
-    "In-Progress": "                     ▲",
-    "Completed": "                                     ▲",
-}
-
 WELCOME_TEXT = (
     "🏛 <b>NagarSetu</b>\n"
     "Solapur's Smart Civic Grievance Desk\n\n"
@@ -86,8 +80,7 @@ WELCOME_TEXT = (
 HELP_TEXT = (
     "ℹ️ <b>How NagarSetu helps</b>\n\n"
     "📝 <b>Raise a Complaint</b> — submit a civic issue\n"
-    "🔎 <b>Track</b> — check status with your tracking ID\n"
-    "📋 <b>My Reports</b> — view your recent reports\n\n"
+    "📋 <b>My Reports</b> — view your recent reports and tap one to check its current status\n\n"
     "Commands: /status CODE, /mycomplaints, /cancel"
 )
 
@@ -224,10 +217,12 @@ def format_eta(hours: int) -> str:
     return format_target(hours)
 
 
-def format_ist(dt: datetime) -> str:
+def format_ist(dt: datetime, *, date_only: bool = False) -> str:
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=UTC)
     dt_ist = dt.astimezone(IST)
+    if date_only:
+        return dt_ist.strftime("%d %b %Y")
     return dt_ist.strftime("%d %b %Y, %I:%M %p") + " IST"
 
 
@@ -333,20 +328,20 @@ def format_completion(code: str, category: str, note: str) -> str:
 
 def format_status(complaint: SimpleNamespace | Any, now: Any = None) -> str:
     status_val = getattr(complaint.status, "value", complaint.status)
-    marker = _TRACK_MARKERS.get(status_val, _TRACK_MARKERS["Submitted"])
-    progress = f"🟡 Submitted → 🔵 In Progress → 🟢 Completed\n{marker}"
+    status_label = "In Progress" if status_val == "In-Progress" else status_val
+    status_dot = _STATUS_DOTS.get(status_val, "")
 
     lines = [
-        f"🔎 <b>Report {escape_text(complaint.tracking_code)}</b>",
-        progress,
+        f"<b>Report {escape_text(complaint.tracking_code)}</b>",
         "",
-        f"🗂 Category: {escape_text(complaint.category)}",
-        f"📌 Status: {escape_text(status_val)}",
-        f"🕒 Reported: {format_ist(complaint.created_at)}",
-        f"⏳ Target: {format_ist(complaint.sla_deadline)}",
+        f"{status_dot} <b>Current status: {escape_text(status_label)}</b>".strip(),
+        "",
+        f"Category: {escape_text(complaint.category)}",
+        f"Reported: {format_ist(complaint.created_at, date_only=True)}",
+        f"Target: {format_ist(complaint.sla_deadline, date_only=True)}",
     ]
     if status_val == "Completed" and getattr(complaint, "resolved_at", None):
-        lines.append(f"✅ Resolved: {format_ist(complaint.resolved_at)}")
+        lines.append(f"Resolved: {format_ist(complaint.resolved_at)}")
     return "\n".join(lines)
 
 
@@ -370,7 +365,7 @@ def welcome_keyboard() -> dict:
     return inline_keyboard(
         [
             [("Raise a Complaint", "menu:new")],
-            [("🔎 Track", "menu:track"), ("📋 My Reports", "menu:mine")],
+            [("📋 My Reports", "menu:mine")],
         ]
     )
 
