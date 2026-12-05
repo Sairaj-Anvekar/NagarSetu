@@ -35,6 +35,22 @@ describe('LoginView — tabs and notices', () => {
     router = createTestRouter()
   })
 
+  it('replaces login in history for an authenticated worker', async () => {
+    saveAuth({ token: 'worker-token', role: 'worker', user: { id: '1', role: 'worker' } })
+    await router.push('/admin')
+    await router.push('/login')
+    const wrapper = mount(LoginView, { global: { plugins: [pinia, router] } })
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/worker')
+    const done = new Promise((resolve) => {
+      const remove = router.afterEach(() => { remove(); resolve() })
+    })
+    router.back()
+    await done
+    expect(router.currentRoute.value.path).toBe('/admin')
+    wrapper.unmount()
+  })
+
   it('offers officer sign-in content and switches to the existing Worker form', async () => {
     await router.push('/login')
     await router.isReady()

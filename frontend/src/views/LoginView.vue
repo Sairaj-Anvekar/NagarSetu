@@ -39,11 +39,11 @@ watch(
 function goHome() {
   const target = getSafeRedirect(route.query.redirect)
   if (target !== null && auth.isAuthenticated) {
-    router.push(target)
+    router.replace(target)
   } else if (auth.isAdmin) {
-    router.push('/admin')
+    router.replace('/admin')
   } else if (auth.isWorker) {
-    router.push('/worker')
+    router.replace('/worker')
   }
 }
 

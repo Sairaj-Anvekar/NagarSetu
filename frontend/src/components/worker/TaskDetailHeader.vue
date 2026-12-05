@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue'
-import { RouterLink } from 'vue-router'
+import WorkerBackLink from './WorkerBackLink.vue'
 import { labelOf } from '../../utils/labelOf'
 
 const props = defineProps({
@@ -80,7 +80,7 @@ const subtitle = computed(() => {
 <template>
   <header class="ns-task-detail-header">
     <div class="ns-task-detail-header__top">
-      <RouterLink
+      <WorkerBackLink
         :to="backTo"
         class="ns-task-detail-header__back worker-detail-back"
         aria-label="Back to tasks"
@@ -97,7 +97,7 @@ const subtitle = computed(() => {
         >
           <polyline points="15 18 9 12 15 6" />
         </svg>
-      </RouterLink>
+      </WorkerBackLink>
 
       <div
         class="ns-task-detail-header__priority-chip"

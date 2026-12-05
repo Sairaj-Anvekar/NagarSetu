@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { RouterLink, useRoute } from 'vue-router'
+import { useRoute } from 'vue-router'
+import WorkerBackLink from '../components/worker/WorkerBackLink.vue'
 import { getActivePinia } from 'pinia'
 import AppIcon from '../components/AppIcon.vue'
 import EmptyState from '../components/EmptyState.vue'
@@ -311,13 +312,13 @@ onBeforeUnmount(() => {
       v-if="!task && !isDeferred"
       class="worker-detail-fallback-header d-flex align-items-center gap-3 p-3"
     >
-      <RouterLink
+      <WorkerBackLink
         to="/worker"
         class="btn btn-outline-secondary worker-detail-back d-inline-flex align-items-center justify-content-center"
         aria-label="Back to my tasks"
       >
         <AppIcon name="arrow-left" :size="20" />
-      </RouterLink>
+      </WorkerBackLink>
       <h1 class="worker-detail-title mb-0">{{ pageTitle }}</h1>
     </header>
 
@@ -332,9 +333,9 @@ onBeforeUnmount(() => {
       title="This task is no longer available"
       message="It may have been completed or returned to the queue."
     >
-      <RouterLink to="/worker" class="btn btn-primary worker-detail-action-btn">
+      <WorkerBackLink to="/worker" class="btn btn-primary worker-detail-action-btn">
         Back to my tasks
-      </RouterLink>
+      </WorkerBackLink>
     </EmptyState>
 
     <ErrorAlert
@@ -351,9 +352,9 @@ onBeforeUnmount(() => {
       role="status"
     >
       <p class="mb-0 fw-semibold">Task deferred. It has been returned to the queue.</p>
-      <RouterLink to="/worker" class="btn btn-primary worker-detail-action-btn w-100">
+      <WorkerBackLink to="/worker" class="btn btn-primary worker-detail-action-btn w-100">
         Back to my tasks
-      </RouterLink>
+      </WorkerBackLink>
     </section>
 
     <div v-else-if="task" class="worker-detail-content">
@@ -445,9 +446,9 @@ onBeforeUnmount(() => {
           role="status"
         >
           <p class="mb-0 fw-semibold">Work completed. Thank you.</p>
-          <RouterLink to="/worker" class="btn btn-primary worker-detail-action-btn w-100">
+          <WorkerBackLink to="/worker" class="btn btn-primary worker-detail-action-btn w-100">
             Back to my tasks
-          </RouterLink>
+          </WorkerBackLink>
         </section>
 
         <WorkerCompleteForm
