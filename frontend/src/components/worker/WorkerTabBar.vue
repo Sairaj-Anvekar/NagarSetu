@@ -18,7 +18,7 @@ const isTasksActive = computed(() => {
 <template>
   <nav class="ns-worker-tab-bar" aria-label="Worker navigation">
     <div class="ns-worker-tab-bar__row">
-      <RouterLink v-slot="{ href, navigate }" :to="{ name: 'worker' }" custom>
+      <RouterLink v-slot="{ href, navigate }" :to="{ name: 'worker' }" replace custom>
         <a
           :href="href"
           class="ns-worker-tab-bar__link"
@@ -30,11 +30,11 @@ const isTasksActive = computed(() => {
           <span class="ns-worker-tab-bar__label">Tasks</span>
         </a>
       </RouterLink>
-      <RouterLink :to="{ name: 'worker-history' }" class="ns-worker-tab-bar__link">
+      <RouterLink :to="{ name: 'worker-history' }" replace class="ns-worker-tab-bar__link">
         <span class="ns-worker-tab-bar__pill"><AppIcon name="clock" :size="22" /></span>
         <span class="ns-worker-tab-bar__label">History</span>
       </RouterLink>
-      <RouterLink :to="{ name: 'worker-account' }" class="ns-worker-tab-bar__link">
+      <RouterLink :to="{ name: 'worker-account' }" replace class="ns-worker-tab-bar__link">
         <span class="ns-worker-tab-bar__pill"><AppIcon name="user" :size="22" /></span>
         <span class="ns-worker-tab-bar__label">Account</span>
       </RouterLink>

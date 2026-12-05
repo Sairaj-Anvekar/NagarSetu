@@ -25,7 +25,7 @@ function handleLogout() {
   const role = auth.role
   const currentPath = router.currentRoute.value?.path
   auth.logout()
-  router.push(getLoginRoute({ role, currentPath }))
+  router.replace(getLoginRoute({ role, currentPath }))
 }
 </script>
 
