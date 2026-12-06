@@ -121,6 +121,12 @@ MSG_EXPIRED = (
     "Nothing was saved. Tap Raise a Complaint to start again."
 )
 
+MSG_EXPIRING = (
+    "<b>Would you like to continue your complaint?</b>\n\n"
+    "Your complaint has not been submitted. Resume within <b>2 minutes</b> "
+    "to keep your progress."
+)
+
 MSG_USE_BUTTONS = "👆 Please use the buttons, or send a photo or text."
 MSG_STALE_BUTTON = "This button belongs to an earlier step. Please use the latest report prompt."
 MSG_DRAFT_EXISTS = "You have an unfinished report. Continue it, or discard it and start again?"

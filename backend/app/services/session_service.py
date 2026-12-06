@@ -72,6 +72,7 @@ def load_session(chat_id: int | str) -> dict[str, Any] | None:
 
 
 def save_session(chat_id: int | str, data: dict[str, Any]) -> None:
+    data.pop("expiry_reminder_token", None)
     r = get_redis()
     settings = get_settings()
     key = session_key(chat_id)

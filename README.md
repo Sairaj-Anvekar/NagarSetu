@@ -31,8 +31,6 @@ smart-grievance-system/
 ├── docs/            # Project documentation and specifications
 ├── frontend/        # Vue 3 web dashboard and worker PWA
 ├── infra/           # Docker Compose, Nginx, and deployment configurations
-├── ml/              # ML model inference pipelines and artifacts
-├── ml-training/     # ML model training notebooks, scripts, and datasets
 └── Project-Docs/    # Architectural guidelines, sprint plans, and project roadmaps
 ```
 
