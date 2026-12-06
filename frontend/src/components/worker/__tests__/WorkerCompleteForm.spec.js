@@ -141,14 +141,20 @@ describe('WorkerCompleteForm — Submit & Double-Submit Guard', () => {
 
     const submitBtn = wrapper.get('button[type="submit"]')
     expect(submitBtn.attributes('disabled')).toBeDefined()
-    expect(submitBtn.text()).toContain('Completing work...')
+    expect(submitBtn.text()).toContain('Completing task...')
 
     await form.trigger('submit')
     expect(completeTask).toHaveBeenCalledTimes(1)
     expect(completeTask).toHaveBeenCalledWith('task-42', {
       photo: shrunkFile,
       note: 'Cleared blockage and flushed pipe',
-    })
+    }, { onUploadProgress: expect.any(Function) })
+    completeTask.mock.calls[0][2].onUploadProgress({ loaded: 50, total: 100 })
+    await nextTick()
+    expect(wrapper.get('progress').attributes('value')).toBe('50')
+    completeTask.mock.calls[0][2].onUploadProgress({ loaded: 100, total: 100 })
+    await nextTick()
+    expect(wrapper.text()).toContain('Saving completion')
 
     const completedPayload = { id: 'task-42', status: 'Completed' }
     resolveSubmit(completedPayload)

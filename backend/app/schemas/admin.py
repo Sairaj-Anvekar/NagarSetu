@@ -2,9 +2,20 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.schemas.common import RefOut
+
+
+class AssignmentRequest(BaseModel):
+    worker_id: int = Field(gt=0)
+    expected_worker_id: int | None = Field(default=None, gt=0)
+
+
+class EligibleWorker(BaseModel):
+    id: int
+    name: str
+    active_tasks: int
 
 
 class StatsTotals(BaseModel):

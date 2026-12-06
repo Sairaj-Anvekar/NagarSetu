@@ -12,7 +12,9 @@ from app.models import Admin
 from app.schemas.admin import (
     AdminComplaintDetail,
     AdminComplaintItem,
+    AssignmentRequest,
     ComplaintFilters,
+    EligibleWorker,
     HotspotCell,
     StatsOut,
     TrendPoint,
@@ -22,6 +24,7 @@ from app.schemas.admin import (
 )
 from app.schemas.common import Page
 from app.services import (
+    admin_assignment_service,
     admin_complaint_service,
     admin_stats_service,
     admin_triage_service,
@@ -29,6 +32,43 @@ from app.services import (
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 IST = timezone(timedelta(hours=5, minutes=30))
+
+
+@router.get("/complaints/{complaint_id}/eligible-workers", response_model=list[EligibleWorker])
+def eligible_workers(
+    complaint_id: uuid.UUID,
+    admin: Annotated[Admin, Depends(get_current_admin)],
+    db: Annotated[Session, Depends(get_db)],
+):
+    try:
+        return admin_assignment_service.eligible_workers(db, admin.department_id, complaint_id)
+    except admin_complaint_service.ComplaintNotFound as exc:
+        raise HTTPException(404, "Complaint not found") from exc
+
+
+@router.patch("/complaints/{complaint_id}/assignment", response_model=AdminComplaintDetail)
+def assign_worker(
+    complaint_id: uuid.UUID,
+    body: AssignmentRequest,
+    admin: Annotated[Admin, Depends(get_current_admin)],
+    db: Annotated[Session, Depends(get_db)],
+):
+    try:
+        admin_assignment_service.assign(
+            db, admin, complaint_id, body.worker_id, body.expected_worker_id
+        )
+        result = admin_complaint_service.get_complaint_detail(db, admin.department_id, complaint_id)
+        db.commit()
+        return result
+    except admin_complaint_service.ComplaintNotFound as exc:
+        db.rollback()
+        raise HTTPException(404, "Complaint not found") from exc
+    except admin_assignment_service.AssignmentConflict as exc:
+        db.rollback()
+        raise HTTPException(409, str(exc)) from exc
+    except Exception:
+        db.rollback()
+        raise
 
 
 @router.get("/stats", response_model=StatsOut)

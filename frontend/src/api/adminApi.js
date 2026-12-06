@@ -181,6 +181,7 @@ export async function fetchAdminComplaints({
   q,
   page,
   pageSize,
+  signal,
 } = {}) {
   const params = {}
 
@@ -209,7 +210,7 @@ export async function fetchAdminComplaints({
     params.page_size = pageSize
   }
 
-  const { data } = await http.get('/admin/complaints', { params })
+  const { data } = await http.get('/admin/complaints', { params, ...(signal ? { signal } : {}) })
 
   if (!data || typeof data !== 'object' || !Array.isArray(data.items)) {
     throw new Error('Unexpected response from the server')

@@ -13,6 +13,8 @@ import { getErrorMessage } from '../utils/apiError'
 import { isOverdue } from '../utils/taskDisplay'
 import { labelOf } from '../utils/labelOf'
 import { useAuthStore } from '../stores/auth'
+import { useLiveRefresh } from '../composables/useLiveRefresh'
+import { useListScroll } from '../composables/useListScroll'
 
 const props = defineProps({
   now: {
@@ -43,6 +45,8 @@ const selectedFilter = ref('all')
 
 let requestId = 0
 let isMounted = false
+const restoreScroll = useListScroll()
+useLiveRefresh(loadTasks, { busy: () => isLoading.value })
 
 // Active tasks only (Completed complaints belong to History)
 const activeTasks = computed(() =>
@@ -71,6 +75,7 @@ async function loadTasks() {
     items.value = data.items
     total.value = data.total
     hasLoaded.value = true
+    await restoreScroll()
   } catch (err) {
     if (!isMounted || currentRequestId !== requestId) return
 
@@ -110,7 +115,7 @@ defineExpose({
     <div class="worker-tasks-body">
       <button
         type="button"
-        class="btn btn-outline-secondary btn-sm worker-refresh-btn visually-hidden-focusable"
+        class="btn btn-outline-secondary btn-sm worker-refresh-btn align-self-end"
         :disabled="isLoading"
         aria-label="Refresh tasks"
         @click="loadTasks"

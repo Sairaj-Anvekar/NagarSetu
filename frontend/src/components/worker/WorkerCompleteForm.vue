@@ -34,6 +34,7 @@ const noteServerError = ref('')
 const isSubmitting = ref(false)
 const submitError = ref('')
 const conflictMessage = ref('')
+const uploadProgress = ref(null)
 
 let isMounted = true
 let photoRequestId = 0
@@ -158,11 +159,18 @@ async function handleSubmit() {
   }
 
   isSubmitting.value = true
+  uploadProgress.value = null
 
   try {
     const completedTask = await completeTask(props.taskId, {
       photo: preparedPhoto.value,
       note: trimmedNote.value,
+    }, {
+      onUploadProgress: (event) => {
+        if (event.total > 0) {
+          uploadProgress.value = Math.min(100, Math.round(event.loaded / event.total * 100))
+        }
+      },
     })
     if (!isMounted) return
 
@@ -206,7 +214,7 @@ onBeforeUnmount(() => {
 
 <template>
   <section class="worker-complete-form" aria-labelledby="complete-work-heading">
-    <h2 id="complete-work-heading" class="worker-complete-form__heading">Complete this work</h2>
+    <h2 id="complete-work-heading" class="worker-complete-form__heading">Complete task</h2>
 
     <form class="d-flex flex-column gap-3" novalidate @submit.prevent="handleSubmit">
       <div class="worker-complete-form__photo-section d-flex flex-column gap-2">
@@ -289,6 +297,16 @@ onBeforeUnmount(() => {
       </div>
 
       <ErrorAlert v-if="submitError" title="Could not complete task" :message="submitError" />
+      <p v-if="submitError" class="small mb-0" role="status">
+        Your photo and notes are kept. Tap Retry submission when ready.
+      </p>
+      <div v-if="isSubmitting" role="status" class="small">
+        <template v-if="uploadProgress !== null && uploadProgress < 100">
+          Uploading photo: {{ uploadProgress }}%
+          <progress :value="uploadProgress" max="100" class="w-100" aria-label="Photo upload" />
+        </template>
+        <span v-else>Saving completion… Please keep this page open.</span>
+      </div>
 
       <button
         type="submit"
@@ -296,7 +314,7 @@ onBeforeUnmount(() => {
         :disabled="!canSubmit"
       >
         <LoadingSpinner v-if="isSubmitting" size="sm" label="Completing work" />
-        <span>{{ isSubmitting ? 'Completing work...' : 'Complete work' }}</span>
+        <span>{{ isSubmitting ? 'Completing task...' : submitError ? 'Retry submission' : 'Complete task' }}</span>
       </button>
     </form>
   </section>

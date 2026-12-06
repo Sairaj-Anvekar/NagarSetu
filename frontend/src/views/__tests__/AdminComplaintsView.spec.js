@@ -65,6 +65,26 @@ async function mountView(initialQuery = {}, user = null) {
 
 const FIXED_SYSTEM_TIME = new Date('2026-11-14T12:00:00Z')
 
+it('aborts superseded searches and ignores their late responses', async () => {
+  vi.resetAllMocks()
+  adminApi.fetchStats.mockResolvedValue({})
+  referenceApi.fetchZones.mockResolvedValue([])
+  const pending = []
+  adminApi.fetchAdminComplaints.mockImplementation(options => new Promise(resolve => {
+    pending.push({ options, resolve })
+  }))
+  const { wrapper, router } = await mountView()
+  await router.replace({ query: { q: 'new' } })
+  await flushPromises()
+  expect(pending[0].options.signal.aborted).toBe(true)
+  pending[1].resolve({ items: [], total: 2, page: 1, pageSize: 20 })
+  await flushPromises()
+  pending[0].resolve({ items: [], total: 99, page: 1, pageSize: 20 })
+  await flushPromises()
+  expect(wrapper.get('.ns-header-count').text()).toBe('2 complaints')
+  wrapper.unmount()
+})
+
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(FIXED_SYSTEM_TIME)

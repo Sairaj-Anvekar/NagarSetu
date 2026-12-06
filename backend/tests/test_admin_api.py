@@ -89,6 +89,8 @@ def test_routes_require_authentication(client: TestClient) -> None:
         ("GET", "/api/v1/admin/complaints", None),
         ("GET", "/api/v1/admin/complaints/export", None),
         ("GET", f"/api/v1/admin/complaints/{uuid.uuid4()}", None),
+        ("GET", f"/api/v1/admin/complaints/{uuid.uuid4()}/eligible-workers", None),
+        ("PATCH", f"/api/v1/admin/complaints/{uuid.uuid4()}/assignment", {"worker_id": 1}),
         ("GET", "/api/v1/admin/triage", None),
         (
             "PATCH",
@@ -116,6 +118,8 @@ def test_routes_reject_worker_token(client: TestClient) -> None:
         ("GET", "/api/v1/admin/complaints", None),
         ("GET", "/api/v1/admin/complaints/export", None),
         ("GET", f"/api/v1/admin/complaints/{uuid.uuid4()}", None),
+        ("GET", f"/api/v1/admin/complaints/{uuid.uuid4()}/eligible-workers", None),
+        ("PATCH", f"/api/v1/admin/complaints/{uuid.uuid4()}/assignment", {"worker_id": 1}),
         ("GET", "/api/v1/admin/triage", None),
         (
             "PATCH",

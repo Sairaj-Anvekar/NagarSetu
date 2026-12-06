@@ -15,6 +15,7 @@ import CategoryChart from '../components/admin/CategoryChart.vue'
 import ZoneBreakdown from '../components/admin/ZoneBreakdown.vue'
 import TrendChart from '../components/admin/TrendChart.vue'
 import NeedsAttentionTable from '../components/admin/NeedsAttentionTable.vue'
+import { useLiveRefresh } from '../composables/useLiveRefresh'
 
 let auth = null
 try {
@@ -89,6 +90,10 @@ const trendDays = ref(14)
 const overdueLoading = ref(true)
 const overdueError = ref(null)
 const overdueComplaints = ref([])
+useLiveRefresh(handleRefresh, {
+  busy: () => statsLoading.value || trendsLoading.value || overdueLoading.value,
+})
+let trendRequest = 0
 
 async function loadStats() {
   statsLoading.value = true
@@ -103,14 +108,16 @@ async function loadStats() {
 }
 
 async function loadTrends(days = trendDays.value) {
+  const request = ++trendRequest
   trendsLoading.value = true
   trendsError.value = null
   try {
-    trends.value = await fetchTrends({ days })
+    const result = await fetchTrends({ days })
+    if (request === trendRequest) trends.value = result
   } catch (err) {
-    trendsError.value = err?.message || 'Failed to load grievance volume trends.'
+    if (request === trendRequest) trendsError.value = err?.message || 'Failed to load grievance volume trends.'
   } finally {
-    trendsLoading.value = false
+    if (request === trendRequest) trendsLoading.value = false
   }
 }
 
@@ -188,11 +195,11 @@ onMounted(() => {
       </template>
     </PageHeader>
 
-    <div v-if="statsLoading" class="admin-dashboard__state">
+    <div v-if="statsLoading && !stats" class="admin-dashboard__state">
       <LoadingSpinner centered label="Loading dashboard metrics..." />
     </div>
 
-    <div v-else-if="statsError" class="admin-dashboard__state">
+    <div v-if="statsError" class="admin-dashboard__state">
       <ErrorAlert
         title="Unable to load statistics"
         :message="statsError"
@@ -201,7 +208,7 @@ onMounted(() => {
       />
     </div>
 
-    <div v-else-if="stats" class="admin-dashboard__content">
+    <div v-if="stats" class="admin-dashboard__content">
       <!-- 1. Hero Band -->
       <DashboardHero
         :user-name="auth?.user?.name || ''"
@@ -274,7 +281,7 @@ onMounted(() => {
               </template>
 
               <LoadingSpinner
-                v-if="trendsLoading"
+                v-if="trendsLoading && !trends.length"
                 centered
                 label="Loading grievance volume trends..."
               />
@@ -316,7 +323,7 @@ onMounted(() => {
               </template>
               <NeedsAttentionTable
                 :items="overdueComplaints"
-                :loading="overdueLoading"
+                :loading="overdueLoading && !overdueComplaints.length"
                 :error="overdueError"
               />
             </ChartCard>
