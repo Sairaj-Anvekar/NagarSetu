@@ -33,11 +33,11 @@ const initials = computed(() => getInitials(displayName.value))
 .ns-account-profile-card {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 12px;
   background-color: var(--ns-paper, #ffffff);
   border: 1px solid var(--ns-worker-tab-border, #e3eaf0);
   border-radius: 18px;
-  padding: 16px;
+  padding: 12px;
   box-shadow: 0 8px 22px rgba(14, 34, 51, 0.08);
   box-sizing: border-box;
 }
@@ -45,14 +45,14 @@ const initials = computed(() => getInitials(displayName.value))
 .ns-worker-account__avatar {
   display: grid;
   place-items: center;
-  width: 62px;
-  height: 62px;
+  width: 48px;
+  height: 48px;
   flex-shrink: 0;
   border-radius: 50%;
   background: var(--ns-login-brand-gradient, linear-gradient(135deg, #2dd4bf, #0b7285));
   color: #ffffff;
   font-family: var(--ns-font-display);
-  font-size: 22px;
+  font-size: 18px;
   font-weight: 700;
   line-height: 1;
 }
@@ -67,7 +67,7 @@ const initials = computed(() => getInitials(displayName.value))
 .ns-worker-account__name {
   margin: 0;
   font-family: var(--ns-font-display);
-  font-size: 19px;
+  font-size: 17px;
   font-weight: 700;
   line-height: 1.25;
   color: var(--ns-login-navy, #0e2233);

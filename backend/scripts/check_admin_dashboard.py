@@ -408,6 +408,10 @@ def main() -> None:
             fail_check(7, "Department isolation", str(e))
 
         try:
+            # The newer report must precede the older overdue report.
+            g1.created_at = fixed_now
+            g2.created_at = fixed_now - timedelta(minutes=1)
+            session.flush()
             items_all, _ = admin_complaint_service.list_complaints(
                 session,
                 sanitation_dept.id,
@@ -418,10 +422,20 @@ def main() -> None:
             )
             g1_pos = next(i for i, it in enumerate(items_all) if it.id == str(g1.id))
             g2_pos = next(i for i, it in enumerate(items_all) if it.id == str(g2.id))
-            assert g2_pos < g1_pos
-            pass_check(8, "Overdue priority queue ordering")
+            assert g1_pos < g2_pos
+            keys = [(item.created_at, item.id) for item in items_all]
+            assert keys == sorted(keys, reverse=True)
+            paged_ids = []
+            for page in (1, 2):
+                items, _ = admin_complaint_service.list_complaints(
+                    session, sanitation_dept.id, ComplaintFilters(),
+                    page=page, page_size=2, now=fixed_now,
+                )
+                paged_ids.extend(item.id for item in items)
+            assert paged_ids == [item.id for item in items_all[:4]]
+            pass_check(8, "Newest-first ordering and stable pagination")
         except Exception as e:
-            fail_check(8, "Priority queue ordering", str(e))
+            fail_check(8, "Newest-first ordering and stable pagination", str(e))
 
         try:
             det_g1 = admin_complaint_service.get_complaint_detail(
@@ -460,6 +474,9 @@ def main() -> None:
                 "description",
             ]
             assert rows[0] == expected_hdr
+            assert [row[0] for row in rows[1:len(items_all) + 1]] == [
+                item.tracking_code for item in items_all
+            ]
 
             _, list_tot = admin_complaint_service.list_complaints(
                 session, sanitation_dept.id, ComplaintFilters(), now=fixed_now

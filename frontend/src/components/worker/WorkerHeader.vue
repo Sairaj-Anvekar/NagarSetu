@@ -26,7 +26,7 @@ const greeting = computed(() => {
 </script>
 
 <template>
-  <header class="ns-worker-header">
+  <header class="ns-worker-header" :class="{ 'ns-worker-header--greeting': variant === 'greeting' }">
     <div class="ns-worker-header__row">
       <template v-if="variant === 'greeting'">
         <span class="ns-worker-header__avatar" aria-hidden="true">{{ getInitials(name) }}</span>
@@ -51,8 +51,7 @@ const greeting = computed(() => {
 <style scoped>
 .ns-worker-header {
   box-sizing: border-box;
-  min-height: 150px;
-  padding: max(56px, env(safe-area-inset-top, 0px)) 20px 0;
+  padding: 18px 16px;
   border-radius: 0 0 var(--ns-worker-header-radius) var(--ns-worker-header-radius);
   background-color: var(--ns-login-navy);
   background-image: radial-gradient(circle at 90% 0%, var(--ns-worker-header-glow), transparent 55%),
@@ -66,17 +65,26 @@ const greeting = computed(() => {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 8px 12px;
 }
 .ns-worker-header__avatar {
   display: grid;
   place-items: center;
-  flex: 0 0 46px;
-  height: 46px;
+  flex: 0 0 40px;
+  height: 40px;
   border-radius: var(--ns-radius-pill);
   background: var(--ns-login-brand-gradient);
   color: var(--ns-paper);
   font: 700 16px var(--ns-font-display);
+}
+.ns-worker-header--greeting .ns-worker-header__row {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+}
+.ns-worker-header--greeting .ns-worker-header__chip {
+  grid-column: 2;
+  justify-self: start;
+  margin-left: 0;
 }
 .ns-worker-header__text {
   flex: 1 1 120px;
@@ -91,12 +99,12 @@ const greeting = computed(() => {
 .ns-worker-header__name {
   margin: 0;
   color: var(--ns-paper);
-  font: 700 20px/1.2 var(--ns-font-display);
+  font: 700 18px/1.3 var(--ns-font-display);
 }
 .ns-worker-header__title {
   margin: 0;
   color: var(--ns-paper);
-  font: 700 26px/1.2 var(--ns-font-display);
+  font: 700 22px/1.25 var(--ns-font-display);
 }
 .ns-worker-header__subtitle {
   margin: 6px 0 0;
@@ -107,10 +115,10 @@ const greeting = computed(() => {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 30px;
+  min-height: 24px;
   max-width: 100%;
   margin-left: auto;
-  padding: 0 12px;
+  padding: 2px 10px;
   border-radius: var(--ns-radius-pill);
   background: var(--ns-worker-chip-bg);
   color: var(--ns-worker-chip-text);

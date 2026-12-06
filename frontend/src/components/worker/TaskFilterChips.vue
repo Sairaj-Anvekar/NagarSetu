@@ -58,47 +58,37 @@ function selectFilter(key) {
       :aria-pressed="chip.key === filter"
       @click="selectFilter(chip.key)"
     >
-      {{ chip.label }} · {{ chip.count }}
+      <span>{{ chip.label }}</span>
+      <span class="task-filter-chips__count"> · {{ chip.count }}</span>
     </button>
   </div>
 </template>
 
 <style scoped>
 .task-filter-chips {
-  display: flex;
-  flex-wrap: nowrap;
-  gap: 8px;
-  overflow-x: auto;
-  /* Thin scrollbar on browsers that support it; hidden on WebKit (finger-scroll still works). */
-  scrollbar-width: thin;
-  scrollbar-color: var(--ns-gray-300) transparent;
-  /* Small bottom padding so the scrollbar, when visible, does not clip the chip shadows. */
-  padding-bottom: 4px;
-}
-
-.task-filter-chips::-webkit-scrollbar {
-  height: 3px;
-}
-
-.task-filter-chips::-webkit-scrollbar-thumb {
-  background-color: var(--ns-gray-300);
-  border-radius: var(--ns-radius-pill);
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
 }
 
 .task-filter-chips__chip {
   flex-shrink: 0;
   display: inline-flex;
+  flex-direction: column;
   align-items: center;
-  height: 44px;
-  padding: 0 16px;
-  border-radius: var(--ns-radius-pill);
+  justify-content: center;
+  min-height: 44px;
+  min-width: 0;
+  padding: 6px 4px;
+  border-radius: 12px;
   border: 1px solid var(--ns-login-field-border);
   background: var(--ns-paper);
   color: var(--ns-task-label);
   font-family: var(--ns-font-body);
-  font-size: 0.875rem;
+  font-size: 0.75rem;
   font-weight: 600;
-  white-space: nowrap;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
   cursor: pointer;
   transition: background-color var(--ns-duration-fast) var(--ns-easing),
               color var(--ns-duration-fast) var(--ns-easing),
@@ -108,6 +98,11 @@ function selectFilter(key) {
 .task-filter-chips__chip:focus-visible {
   outline: 2px solid var(--ns-teal-600);
   outline-offset: 2px;
+}
+
+.task-filter-chips__count {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 .task-filter-chips__chip--active {

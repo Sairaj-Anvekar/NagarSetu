@@ -199,19 +199,18 @@ defineExpose({
 
 <style scoped>
 .worker-tasks-page {
-  /* Bleed header to edges of the layout container */
-  margin: calc(-1 * var(--ns-space-16)) calc(-1 * var(--ns-space-16)) 0;
+  min-width: 0;
 }
 
 .worker-tasks-body {
-  padding: 0 var(--ns-space-16);
+  padding: 12px 16px 0;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
 }
 
 .worker-tasks-strip {
-  margin-top: -26px;
+  margin-top: 0;
 }
 
 .worker-tasks-filters {

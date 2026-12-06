@@ -198,17 +198,16 @@ defineExpose({
 .worker-history-page {
   min-height: 100%;
   background-color: var(--ns-worker-page-bg, #f3f6fa);
-  padding-bottom: calc(var(--ns-worker-tab-height, 76px) + 24px);
   box-sizing: border-box;
 }
 
 .worker-history-page__content {
-  padding: 0 16px 24px;
+  padding: 12px 16px 0;
 }
 
 .worker-history-page__segmented-wrap {
-  margin-top: -26px;
-  margin-bottom: 20px;
+  margin-top: 0;
+  margin-bottom: 16px;
   position: relative;
   z-index: 2;
 }

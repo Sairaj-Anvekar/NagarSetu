@@ -42,6 +42,7 @@ const hideTabBar = computed(() => Boolean(route.meta?.hideTabBar))
 
 <style scoped>
 .ns-worker-layout {
+  --ns-worker-tab-height: 64px;
   min-height: 100vh;
   min-height: 100dvh;
   background-color: var(--ns-worker-page-bg);
@@ -81,7 +82,7 @@ const hideTabBar = computed(() => Boolean(route.meta?.hideTabBar))
 .ns-worker-layout__content {
   max-width: 640px;
   margin: 0 auto;
-  padding: var(--ns-space-16);
+  padding: 0;
   padding-bottom: calc(var(--ns-worker-tab-height) + env(safe-area-inset-bottom, 0px) + var(--ns-space-16));
 }
 

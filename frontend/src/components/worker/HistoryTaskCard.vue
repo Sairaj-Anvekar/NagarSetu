@@ -62,11 +62,11 @@ const metaText = computed(() => {
 .worker-history-card {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 10px;
   background-color: var(--ns-paper, #ffffff);
   border: 1px solid var(--ns-worker-tab-border, #e3eaf0);
   border-radius: 18px;
-  padding: 14px 16px;
+  padding: 12px;
   box-shadow: 0 2px 8px rgba(14, 34, 51, 0.05);
   box-sizing: border-box;
 }
@@ -103,13 +103,11 @@ const metaText = computed(() => {
 .worker-history-card__category {
   margin: 0;
   font-family: var(--ns-font-display);
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 700;
   line-height: 1.3;
   color: var(--ns-login-navy, #0e2233);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .worker-history-card__zone-pill {
