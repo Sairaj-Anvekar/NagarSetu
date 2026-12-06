@@ -139,7 +139,7 @@ def list_complaints(
     )
     stmt = _apply_filters(base_stmt, filters, now)
     stmt = (
-        stmt.order_by(*complaint_service.queue_order_by(now))
+        stmt.order_by(Complaint.created_at.desc(), Complaint.id.desc())
         .offset(max(0, (page - 1) * page_size))
         .limit(page_size)
     )
@@ -295,7 +295,7 @@ def export_rows(
         .where(Complaint.department_id == department_id)
     )
     stmt = _apply_filters(stmt, filters, now)
-    stmt = stmt.order_by(*complaint_service.queue_order_by(now)).limit(limit)
+    stmt = stmt.order_by(Complaint.created_at.desc(), Complaint.id.desc()).limit(limit)
     rows = db.execute(stmt).all()
 
     header = [

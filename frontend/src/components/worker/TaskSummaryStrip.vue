@@ -50,7 +50,6 @@ const counts = computed(() => countsByFilter(props.tasks, props.now))
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 8px;
-  /* Sits above the header background when WorkerView applies a negative margin-top. */
   position: relative;
   z-index: 1;
 }
@@ -60,7 +59,7 @@ const counts = computed(() => countsByFilter(props.tasks, props.now))
   border: 1px solid var(--ns-worker-tab-border);
   border-radius: var(--ns-radius-lg);
   box-shadow: 0 8px 22px rgba(14, 34, 51, 0.10);
-  padding: 12px 6px;
+  padding: 8px 6px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -70,7 +69,7 @@ const counts = computed(() => countsByFilter(props.tasks, props.now))
 .task-summary-strip__number {
   font-family: var(--ns-font-display);
   font-weight: 700;
-  font-size: 24px;
+  font-size: 21px;
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
   color: var(--ns-ink);
@@ -85,6 +84,6 @@ const counts = computed(() => countsByFilter(props.tasks, props.now))
   font-weight: 500;
   color: var(--ns-slate);
   text-align: center;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 </style>

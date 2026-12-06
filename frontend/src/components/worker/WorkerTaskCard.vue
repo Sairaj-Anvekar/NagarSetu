@@ -125,13 +125,13 @@ const directionsUrl = computed(() =>
   background: var(--ns-paper);
   border: 1px solid var(--ns-worker-tab-border);
   border-radius: 18px;
-  padding: 16px;
+  padding: 12px;
   box-shadow:
     0 1px 2px rgba(14, 34, 51, 0.05),
     0 10px 24px rgba(14, 34, 51, 0.06);
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
 }
 
 @media (hover: hover) {
@@ -207,12 +207,10 @@ const directionsUrl = computed(() =>
   margin: 0;
   font-family: var(--ns-font-body);
   font-weight: 500;
-  font-size: 0.9375rem;
+  font-size: 0.875rem;
   line-height: 1.4;
   color: var(--ns-slate);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .worker-task-card__link {

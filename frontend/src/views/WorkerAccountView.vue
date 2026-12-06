@@ -65,19 +65,18 @@ function handleLogout() {
 .worker-account-page {
   min-height: 100%;
   background-color: var(--ns-worker-page-bg, #f3f6fa);
-  padding-bottom: calc(var(--ns-worker-tab-height, 76px) + 24px);
   box-sizing: border-box;
 }
 
 .worker-account-page__content {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding: 0 16px 24px;
+  gap: 12px;
+  padding: 12px 16px 0;
 }
 
 .worker-account-page__profile-wrap {
-  margin-top: -26px;
+  margin-top: 0;
   position: relative;
   z-index: 2;
 }
@@ -86,7 +85,7 @@ function handleLogout() {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 52px;
+  min-height: 44px;
   background-color: #ffffff;
   border: 1.5px solid #fca5a5;
   color: #b91c1c;

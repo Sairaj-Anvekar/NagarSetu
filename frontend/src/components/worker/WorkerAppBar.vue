@@ -18,7 +18,7 @@ import BrandMark from '../BrandMark.vue'
   z-index: 1020;
   background-color: var(--ns-navy);
   color: white;
-  min-height: 56px;
+  min-height: 48px;
   padding-top: env(safe-area-inset-top);
   display: flex;
   align-items: center;
@@ -31,13 +31,13 @@ import BrandMark from '../BrandMark.vue'
   width: 100%;
   max-width: 640px;
   margin: 0 auto;
-  padding: 0.75rem 1rem;
+  padding: 0.5rem 1rem;
 }
 
 .ns-worker-app-bar__title {
   font-family: var(--ns-font-display);
   font-weight: 600;
-  font-size: 1.125rem;
+  font-size: 1rem;
   letter-spacing: -0.01em;
   color: white;
 }
