@@ -1056,6 +1056,44 @@ def test_text_in_awaiting_location_replies_location_not_expected(
     _assert_message_invariants(fake_client)
 
 
+@pytest.mark.parametrize("action", ["continue", "discard"])
+def test_expiry_reminder_actions(fake_db, fake_client, fake_redis, action):
+    session = session_service.new_session()
+    session["state"] = session_service.State.AWAITING_LOCATION.value
+    session["description"] = "Broken streetlight"
+    session_service.save_session(123456, session)
+    session["expiry_reminder_token"] = "current"
+    import json
+
+    fake_redis.store[session_service.session_key(123456)] = json.dumps(session)
+    bot_handler.handle_update(
+        fake_db, fake_client,
+        _cb_update(update_id=1, callback_data=f"expiry:{action}:current"),
+    )
+    result = session_service.load_session(123456)
+    if action == "discard":
+        assert result is None
+        assert fake_client.sent_messages[-1]["text"] == bot_messages.MSG_CANCELLED
+    else:
+        assert result["description"] == "Broken streetlight"
+        assert result["state"] == session_service.State.AWAITING_LOCATION
+        assert "expiry_reminder_token" not in result
+
+
+@pytest.mark.parametrize("active", [True, False])
+def test_old_reminder_cannot_change_draft(fake_db, fake_client, fake_redis, active):
+    if active:
+        session_service.save_session(123456, session_service.new_session())
+    before = session_service.load_session(123456)
+    bot_handler.handle_update(
+        fake_db, fake_client,
+        _cb_update(update_id=1, callback_data="expiry:discard:old"),
+    )
+    assert session_service.load_session(123456) == before
+    expected = bot_messages.MSG_STALE_BUTTON if active else bot_messages.MSG_EXPIRED
+    assert fake_client.sent_messages[-1]["text"] == expected
+
+
 def test_callback_with_no_session_replies_expired(
     fake_db: FakeDB,
     fake_client: FakeClient,

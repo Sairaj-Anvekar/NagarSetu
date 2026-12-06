@@ -15,6 +15,7 @@ from app.services import (
     bot_messages,
     classification_service,
     image_model_service,
+    session_reminder_service,
     telegram_api,
     text_model_service,
 )
@@ -120,7 +121,7 @@ def main() -> None:
         try:
             updates = client.get_updates(
                 offset=offset,
-                timeout=settings.telegram_poll_timeout,
+                timeout=min(settings.telegram_poll_timeout, 10),
             )
             backoff = 2
         except TelegramError as exc:
@@ -168,6 +169,11 @@ def main() -> None:
                         )
                     except Exception:
                         pass
+
+        try:
+            session_reminder_service.send_due_reminders(client)
+        except Exception as exc:
+            logger.warning("Reminder scan failed (%s)", type(exc).__name__)
 
     logger.info("Bot stopped gracefully")
     sys.exit(0)

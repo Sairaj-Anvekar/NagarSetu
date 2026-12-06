@@ -413,6 +413,28 @@ def _handle_callback(
     session = session_service.load_session(inc.chat_id)
     data = inc.callback_data or ""
 
+    if data.startswith("expiry:"):
+        _strip_buttons(client, inc)
+        if session is None:
+            _say(client, inc.chat_id, bot_messages.MSG_EXPIRED)
+            return
+        parts = data.split(":")
+        if (
+            len(parts) != 3
+            or parts[1] not in ("continue", "discard")
+            or parts[2] != session.get("expiry_reminder_token")
+        ):
+            _say(client, inc.chat_id, bot_messages.MSG_STALE_BUTTON)
+            return
+        if parts[1] == "discard":
+            _discard(inc.chat_id, session)
+            _say(client, inc.chat_id, bot_messages.MSG_CANCELLED, main_menu_keyboard())
+        else:
+            session.pop("restart_pending", None)
+            session_service.save_session(inc.chat_id, session)
+            _prompt_current(client, inc.chat_id, session, now)
+        return
+
     if data == "menu:new":
         _begin_report(client, inc.chat_id, session)
         return
