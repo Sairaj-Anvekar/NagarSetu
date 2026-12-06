@@ -13,6 +13,8 @@ import ComplaintAssignedWorkerCard from '../components/admin/ComplaintAssignedWo
 import { fetchAdminComplaint } from '../api/adminApi'
 import { getErrorMessage } from '../utils/apiError'
 import { formatOverdueDays } from '../utils/complaintTimeline'
+import ComplaintAssignmentForm from '../components/admin/ComplaintAssignmentForm.vue'
+import { useLiveRefresh } from '../composables/useLiveRefresh'
 
 const route = useRoute()
 const router = useRouter()
@@ -22,6 +24,9 @@ const isLoading = ref(false)
 const isNotFound = ref(false)
 const isForbidden = ref(false)
 const error = ref('')
+const editingAssignment = ref(false)
+const assignmentNotice = ref('')
+useLiveRefresh(loadComplaint, { busy: () => isLoading.value || editingAssignment.value })
 
 const hasRefetchedPhoto = ref(false)
 const isRefetchingPhoto = ref(false)
@@ -63,8 +68,8 @@ async function loadComplaint() {
   } catch (err) {
     if (!isMounted || currentRequestId !== requestId) return
 
-    complaint.value = null
     const status = err?.response?.status
+    if (status === 404 || status === 403) complaint.value = null
 
     if (status === 404) {
       isNotFound.value = true
@@ -131,7 +136,7 @@ watch(
 
 <template>
   <div class="admin-complaint-detail-view">
-    <LoadingSpinner v-if="isLoading" centered label="Loading complaint..." />
+    <LoadingSpinner v-if="isLoading && !complaint" centered label="Loading complaint..." />
 
     <div v-else-if="isNotFound" class="ns-state-card">
       <EmptyState
@@ -151,7 +156,7 @@ watch(
       />
     </div>
 
-    <div v-else-if="error" class="ns-state-card">
+    <div v-else-if="error && !complaint" class="ns-state-card">
       <ErrorAlert
         title="Could not load complaint"
         :message="error"
@@ -161,8 +166,13 @@ watch(
     </div>
 
     <div v-else-if="complaint" class="admin-complaint-detail-content">
+      <ErrorAlert v-if="error" :message="error" show-retry @retry="loadComplaint" />
+      <p v-if="assignmentNotice" role="status" class="alert alert-success">{{ assignmentNotice }}</p>
       <!-- Back Navigation Link -->
       <nav class="ns-back-nav mb-3" aria-label="Breadcrumb navigation">
+        <button class="btn btn-outline-primary me-2" :disabled="isLoading || editingAssignment" @click="loadComplaint">
+          {{ isLoading ? 'Refreshing…' : 'Refresh' }}
+        </button>
         <RouterLink
           to="/admin/complaints"
           class="btn ns-back-btn back-link"
@@ -243,6 +253,9 @@ watch(
 
           <!-- Assigned Worker Card -->
           <ComplaintAssignedWorkerCard :complaint="complaint" />
+          <ComplaintAssignmentForm :key="complaint.id" :complaint="complaint"
+            @editing="editingAssignment = $event"
+            @updated="complaint = $event; assignmentNotice = 'Assignment saved.'" />
         </div>
       </div>
     </div>

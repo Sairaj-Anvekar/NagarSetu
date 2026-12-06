@@ -1,5 +1,7 @@
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useLiveRefresh } from '../composables/useLiveRefresh'
+import { useListScroll } from '../composables/useListScroll'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import LoadingSpinner from '../components/LoadingSpinner.vue'
 import ErrorAlert from '../components/ErrorAlert.vue'
@@ -55,6 +57,17 @@ const filters = ref({
 const categories = ref([])
 const zones = ref([])
 const statsTotals = ref(null)
+const restoreScroll = useListScroll()
+let requestId = 0
+let controller
+useLiveRefresh(() => {
+  loadComplaints()
+  loadAuxiliaryOptions()
+}, { busy: () => isLoading.value })
+onBeforeUnmount(() => {
+  requestId++
+  controller?.abort()
+})
 
 const eyebrow = computed(() => {
   const dept = authStore?.user?.department?.name || authStore?.user?.department || ''
@@ -147,6 +160,9 @@ const hasActiveFilters = computed(() => {
 })
 
 async function loadComplaints() {
+  const currentRequest = ++requestId
+  controller?.abort()
+  controller = new AbortController()
   isLoading.value = true
   error.value = ''
 
@@ -155,16 +171,20 @@ async function loadComplaints() {
       ...filters.value,
       page: page.value,
       pageSize: pageSize.value,
+      signal: controller.signal,
     })
+    if (currentRequest !== requestId) return
     complaints.value = result.items
     total.value = result.total
     page.value = result.page
     pageSize.value = result.pageSize
     hasLoaded.value = true
+    await restoreScroll()
   } catch (err) {
+    if (currentRequest !== requestId || err?.code === 'ERR_CANCELED') return
     error.value = getErrorMessage(err, 'Failed to load complaints.')
   } finally {
-    isLoading.value = false
+    if (currentRequest === requestId) isLoading.value = false
   }
 }
 
@@ -299,6 +319,10 @@ onMounted(() => {
       </div>
 
       <div class="ns-header-right">
+        <button type="button" class="btn btn-outline-primary me-2" :disabled="isLoading"
+          @click="loadComplaints(); loadAuxiliaryOptions()">
+          {{ isLoading && hasLoaded ? 'Refreshing…' : 'Refresh' }}
+        </button>
         <button
           type="button"
           class="btn ns-export-btn"
@@ -348,7 +372,7 @@ onMounted(() => {
     <LoadingSpinner v-if="isLoading && !hasLoaded" centered label="Loading complaints..." />
 
     <!-- Error State -->
-    <div v-else-if="error" class="ns-state-card">
+    <div v-if="error" class="ns-state-card">
       <ErrorAlert
         title="Could not load complaints"
         :message="error"
@@ -358,7 +382,7 @@ onMounted(() => {
     </div>
 
     <!-- Loaded Content: Empty or Table -->
-    <template v-else-if="hasLoaded">
+    <template v-if="hasLoaded">
       <div v-if="complaints.length === 0 && hasActiveFilters" class="ns-state-card">
         <EmptyState
           title="No complaints match these filters"

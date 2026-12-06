@@ -326,7 +326,7 @@ onBeforeUnmount(() => {
       {{ statusNotice }}
     </div>
 
-    <LoadingSpinner v-if="isLoading" centered label="Loading task..." />
+    <LoadingSpinner v-if="isLoading && !task" centered label="Loading task..." />
 
     <EmptyState
       v-else-if="isNotFound"
@@ -365,7 +365,7 @@ onBeforeUnmount(() => {
         :zone="workerZone"
       />
 
-      <div class="worker-detail-body">
+      <div class="worker-detail-body" :class="{ 'worker-detail-body--sticky': canStart }">
         <TaskStatusStepper
           :status="task.status"
           :sla-deadline="task.sla_deadline"
@@ -380,20 +380,6 @@ onBeforeUnmount(() => {
 
         <section class="worker-detail-card" aria-labelledby="section-location">
           <h2 id="section-location" class="worker-detail-card-title">Location</h2>
-          <div class="worker-detail-location-pin-block" aria-hidden="true">
-            <svg
-              class="worker-detail-location-pin-icon"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
-              <circle cx="12" cy="10" r="3" />
-            </svg>
-          </div>
           <p v-if="workerZone" class="worker-detail-location-zone">{{ workerZone }}</p>
           <div class="worker-detail-directions">
             <a
@@ -453,6 +439,7 @@ onBeforeUnmount(() => {
 
         <WorkerCompleteForm
           v-if="canComplete"
+          :key="task.id"
           :task-id="String(task.id)"
           @completed="handleTaskCompleted"
           @task-unavailable="handleTaskActionError"
@@ -460,7 +447,8 @@ onBeforeUnmount(() => {
       </div>
 
       <!-- Sticky bottom action bar -->
-      <div v-if="!isCompleted && (canStart || canDefer)" class="worker-detail-sticky-bar">
+      <div v-if="!isCompleted && (canStart || canDefer)"
+        :class="canStart ? 'worker-detail-sticky-bar' : 'worker-detail-defer-actions'">
         <div class="worker-detail-sticky-bar__inner">
           <button
             v-if="canStart"
@@ -549,7 +537,7 @@ onBeforeUnmount(() => {
 }
 
 .worker-detail-body {
-  padding: 0 16px calc(140px + env(safe-area-inset-bottom, 0px));
+  padding: 0 16px 16px;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -567,6 +555,16 @@ onBeforeUnmount(() => {
   border-radius: 18px;
   box-shadow: 0 2px 10px rgba(14, 34, 51, 0.04);
   padding: 16px 18px;
+}
+
+.worker-detail-body--sticky {
+  padding-bottom: calc(140px + env(safe-area-inset-bottom, 0px));
+}
+
+.worker-detail-defer-actions {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 0 16px calc(16px + env(safe-area-inset-bottom, 0px));
 }
 
 .worker-detail-card-title {
@@ -629,7 +627,7 @@ onBeforeUnmount(() => {
 
 .worker-detail-photo-placeholder {
   width: 100%;
-  min-height: 140px;
+  min-height: 48px;
   display: grid;
   place-items: center;
   background-color: #F8FAFC;

@@ -9,6 +9,7 @@ import EmptyState from '../components/EmptyState.vue'
 import { fetchMyHistory } from '../api/workerApi'
 import { getErrorMessage } from '../utils/apiError'
 import { countThisWeek, filterByPeriod, groupCompletedByDay } from '../utils/historyGroups'
+import { useLiveRefresh } from '../composables/useLiveRefresh'
 
 const items = ref([])
 const total = ref(0)
@@ -22,6 +23,7 @@ const selectedPeriod = ref('week')
 
 let requestId = 0
 let isMounted = false
+useLiveRefresh(loadFirstPage, { busy: () => isLoading.value || isLoadingMore.value || currentPage.value > 1 })
 
 const thisWeekCount = computed(() => countThisWeek(items.value))
 

@@ -39,7 +39,7 @@ export async function startTask(id) {
  * @param {{ photo: File|Blob, note: string }} payload
  * @returns {Promise<object>}
  */
-export async function completeTask(id, { photo, note } = {}) {
+export async function completeTask(id, { photo, note } = {}, { onUploadProgress } = {}) {
   const url = `/complaints/${encodeURIComponent(id)}/complete`
   const formData = new FormData()
 
@@ -50,7 +50,10 @@ export async function completeTask(id, { photo, note } = {}) {
   const trimmedNote = typeof note === 'string' ? note.trim() : ''
   formData.append('note', trimmedNote)
 
-  const { data } = await http.patch(url, formData, { timeout: 60000 })
+  const { data } = await http.patch(url, formData, {
+    timeout: 60000,
+    ...(onUploadProgress ? { onUploadProgress } : {}),
+  })
   return assertTask(data)
 }
 

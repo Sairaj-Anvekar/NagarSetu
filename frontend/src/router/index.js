@@ -10,6 +10,11 @@ import { authGuard } from './guards'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
+  scrollBehavior(to) {
+    // Lists restore after their asynchronous rows render, not during navigation.
+    if (to.path === '/admin/complaints' || to.path === '/worker') return false
+    return { top: 0 }
+  },
   routes: [
     { path: '/', redirect: '/login' },
     { path: '/login', name: 'login', component: LoginView, meta: { noNavbar: true } },
