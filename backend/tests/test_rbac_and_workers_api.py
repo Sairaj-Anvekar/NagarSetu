@@ -189,7 +189,6 @@ def test_admin_post_worker_valid_body_normalizes_phone(
         json={
             "name": "Ramesh Kumar",
             "phone": "98765 43210",
-            "pin": "1234",
             "department_id": 1,
             "zone_id": 2,
         },
@@ -204,15 +203,16 @@ def test_admin_post_worker_valid_body_normalizes_phone(
     assert "pin_hash" not in body
 
 
-def test_admin_post_worker_short_pin_returns_422(
-    client: TestClient, as_admin: None
+@pytest.mark.parametrize("pin", ["12", "1234"])
+def test_admin_post_worker_manual_pin_returns_422(
+    client: TestClient, as_admin: None, pin: str
 ):
     response = client.post(
         "/api/v1/workers",
         json={
             "name": "Ramesh Kumar",
             "phone": "+919876543210",
-            "pin": "12",
+            "pin": pin,
             "department_id": 1,
             "zone_id": 2,
         },
@@ -230,7 +230,6 @@ def test_admin_post_worker_empty_name_returns_422(
         json={
             "name": "   ",
             "phone": "+919876543210",
-            "pin": "1234",
             "department_id": 1,
             "zone_id": 2,
         },
@@ -253,7 +252,6 @@ def test_admin_post_worker_duplicate_phone_returns_409(
         json={
             "name": "Ramesh Kumar",
             "phone": "+919876543210",
-            "pin": "1234",
             "department_id": 1,
             "zone_id": 2,
         },
@@ -288,7 +286,6 @@ def test_admin_post_worker_unknown_department_returns_422(
         json={
             "name": "Ramesh Kumar",
             "phone": "+919876543210",
-            "pin": "1234",
             "department_id": 999,
             "zone_id": 2,
         },
@@ -416,7 +413,6 @@ def test_admin_post_worker_body_department_id_ignored_uses_admin_dept(
         json={
             "name": "Ramesh Kumar",
             "phone": "+919876543210",
-            "pin": "1234",
             "department_id": 3,
             "zone_id": 2,
         },
@@ -446,7 +442,6 @@ def test_admin_post_worker_without_department_id_succeeds(
         json={
             "name": "Ramesh Kumar",
             "phone": "+919876543210",
-            "pin": "1234",
             "zone_id": 2,
         },
     )
@@ -498,5 +493,3 @@ def test_admin_get_zones_works_without_department(
     response = client.get("/api/v1/zones")
     assert response.status_code == 200
     assert len(called) == 1
-
-

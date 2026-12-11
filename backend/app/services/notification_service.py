@@ -40,10 +40,14 @@ def send_status_notice(chat_id: int, tracking_code: str, status: str) -> bool:
         "Assigned": "Your complaint has been assigned to a field worker.",
         "In-Progress": "Work has started on your complaint.",
     }
+    reply_markup = (
+        None if status == "In-Progress" else bot_messages.receipt_keyboard(tracking_code)
+    )
     try:
         client.send_message(
-            chat_id, f"{messages[status]}\n\nTracking ID: {tracking_code}",
-            reply_markup=bot_messages.receipt_keyboard(tracking_code),
+            chat_id,
+            f"{messages[status]}\n\nTracking ID: {tracking_code}",
+            reply_markup=reply_markup,
         )
         return True
     except Exception as exc:

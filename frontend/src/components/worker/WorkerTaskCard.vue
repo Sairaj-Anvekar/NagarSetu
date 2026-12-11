@@ -102,7 +102,7 @@ const directionsUrl = computed(() =>
     <!-- Actions row -->
     <div class="worker-task-card__actions d-flex align-items-center gap-2 pt-1">
       <a
-        v-if="directionsUrl"
+        v-if="directionsUrl && task.status !== 'Submitted'"
         class="btn btn-outline-primary worker-task-card__directions-btn d-inline-flex align-items-center justify-content-center gap-2"
         :href="directionsUrl"
         target="_blank"
@@ -112,6 +112,16 @@ const directionsUrl = computed(() =>
         <AppIcon name="map-pin" :size="18" />
         <span>Directions</span>
       </a>
+      <button
+        v-else-if="directionsUrl"
+        type="button"
+        class="btn btn-outline-secondary worker-task-card__directions-btn d-inline-flex align-items-center justify-content-center gap-2"
+        disabled
+        @click.stop
+      >
+        <AppIcon name="map-pin" :size="18" />
+        <span>Directions</span>
+      </button>
       <span class="worker-task-card__open-btn" aria-hidden="true">
         Open task
       </span>

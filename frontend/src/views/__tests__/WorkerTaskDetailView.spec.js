@@ -69,7 +69,7 @@ describe('WorkerTaskDetailView — Loading, Render & Directions', () => {
     expect(wrapper.text()).toContain('Loading task...')
   })
 
-  it('renders code, full description, badges, overdue deadline, directions link, and no coordinates', async () => {
+  it('renders code, full description, badges, overdue deadline, and keeps directions disabled before starting', async () => {
     fetchTask.mockResolvedValueOnce({ ...baseTask })
     const { wrapper } = await mountDetailView()
     await flushPromises()
@@ -82,6 +82,16 @@ describe('WorkerTaskDetailView — Loading, Render & Directions', () => {
     expect(wrapper.find('.worker-detail-overdue-pill').text()).toBe('Overdue')
     expect(wrapper.text()).not.toContain('17.68')
     expect(wrapper.text()).not.toContain('75.88')
+
+    expect(wrapper.find('a.btn[target="_blank"]').exists()).toBe(false)
+    const disabledDirectionsBtn = wrapper.get('.worker-detail-directions button')
+    expect(disabledDirectionsBtn.attributes('disabled')).toBeDefined()
+  })
+
+  it('enables directions link once the task is In-Progress', async () => {
+    fetchTask.mockResolvedValueOnce({ ...baseTask, status: 'In-Progress' })
+    const { wrapper } = await mountDetailView()
+    await flushPromises()
 
     const directionsLink = wrapper.get('a.btn[target="_blank"]')
     expect(directionsLink.attributes('href')).toBe(
@@ -178,7 +188,7 @@ describe('WorkerTaskDetailView — Start work', () => {
     vi.clearAllMocks()
   })
 
-  it('shows Start work only for Submitted, updates badge in-place without refetching, and hides Complete', async () => {
+  it('shows Start This Task as the only enabled action for Submitted, disables defer, and unlocks actions on start', async () => {
     fetchTask.mockResolvedValueOnce({ ...baseTask, status: 'Submitted' })
     let resolveStart
     startTask.mockReturnValueOnce(
@@ -190,8 +200,14 @@ describe('WorkerTaskDetailView — Start work', () => {
     const { wrapper } = await mountDetailView()
     await flushPromises()
 
-    const startBtn = wrapper.findAll('button').find((b) => b.text().includes('Start task'))
+    const startBtn = wrapper.findAll('button').find((b) => b.text().includes('Start This Task'))
     expect(startBtn).toBeDefined()
+    expect(startBtn.attributes('disabled')).toBeUndefined()
+    const deferBtnBefore = wrapper.findAll('button').find((b) => b.text() === "I can't do this today")
+    expect(deferBtnBefore).toBeDefined()
+    expect(deferBtnBefore.attributes('disabled')).toBeDefined()
+    await deferBtnBefore.trigger('click')
+    expect(wrapper.find('form.worker-detail-defer-form').exists()).toBe(false)
     expect(wrapper.findComponent(WorkerCompleteForm).exists()).toBe(false)
 
     await startBtn.trigger('click')
@@ -205,7 +221,11 @@ describe('WorkerTaskDetailView — Start work', () => {
     expect(startTask).toHaveBeenCalledWith('task-uuid-1')
     expect(fetchTask).toHaveBeenCalledTimes(1)
     expect(wrapper.find('.ns-badge--in-progress').text()).toBe('In-Progress')
-    expect(wrapper.findAll('button').find((b) => b.text().includes('Start task'))).toBeUndefined()
+    expect(wrapper.findAll('button').find((b) => b.text().includes('Start This Task'))).toBeUndefined()
+    expect(wrapper.find('a.btn[target="_blank"]').exists()).toBe(true)
+    const deferBtnAfter = wrapper.findAll('button').find((b) => b.text() === "I can't do this today")
+    expect(deferBtnAfter.attributes('disabled')).toBeUndefined()
+    expect(wrapper.findComponent(WorkerCompleteForm).exists()).toBe(true)
   })
 
   it('shows conflict notice and refetches once when startTask returns 409', async () => {
@@ -217,7 +237,7 @@ describe('WorkerTaskDetailView — Start work', () => {
     const { wrapper } = await mountDetailView()
     await flushPromises()
 
-    const startBtn = wrapper.findAll('button').find((b) => b.text().includes('Start task'))
+    const startBtn = wrapper.findAll('button').find((b) => b.text().includes('Start This Task'))
     await startBtn.trigger('click')
     await flushPromises()
 
@@ -235,13 +255,13 @@ describe('WorkerTaskDetailView — Start work', () => {
     const { wrapper } = await mountDetailView()
     await flushPromises()
 
-    const startBtn = wrapper.findAll('button').find((b) => b.text().includes('Start task'))
+    const startBtn = wrapper.findAll('button').find((b) => b.text().includes('Start This Task'))
     await startBtn.trigger('click')
     await flushPromises()
 
     expect(fetchTask).toHaveBeenCalledTimes(1)
     expect(wrapper.text()).toContain('This task is no longer available')
-    expect(wrapper.findAll('button').find((b) => b.text().includes('Start task'))).toBeUndefined()
+    expect(wrapper.findAll('button').find((b) => b.text().includes('Start This Task'))).toBeUndefined()
     expect(
       wrapper.findAll('button').find((b) => b.text() === "I can't do this today"),
     ).toBeUndefined()
@@ -282,7 +302,7 @@ describe('WorkerTaskDetailView — Defer', () => {
   })
 
   it('shows deferred panel on success without refetching or rendering defer payload as a task', async () => {
-    fetchTask.mockResolvedValueOnce({ ...baseTask, status: 'Submitted' })
+    fetchTask.mockResolvedValueOnce({ ...baseTask, status: 'In-Progress' })
     deferTask.mockResolvedValueOnce({ id: 'task-uuid-1', status: 'Submitted', carry_forward_count: 2 })
 
     const { wrapper } = await mountDetailView()
@@ -290,7 +310,7 @@ describe('WorkerTaskDetailView — Defer', () => {
 
     await wrapper.findAll('button').find((b) => b.text() === "I can't do this today").trigger('click')
     await wrapper.get('#defer-reason').setValue('Need drainage pump truck')
-    await wrapper.get('form').trigger('submit')
+    await wrapper.get('form.worker-detail-defer-form').trigger('submit')
     await flushPromises()
 
     expect(deferTask).toHaveBeenCalledWith('task-uuid-1', 'Need drainage pump truck')
@@ -382,7 +402,7 @@ describe('WorkerTaskDetailView — Complete work', () => {
     const completed = await mountDetailView()
     await flushPromises()
     expect(completed.wrapper.findComponent(WorkerCompleteForm).exists()).toBe(false)
-    expect(completed.wrapper.findAll('button').find((b) => b.text().includes('Start task'))).toBeUndefined()
+    expect(completed.wrapper.findAll('button').find((b) => b.text().includes('Start This Task'))).toBeUndefined()
     expect(completed.wrapper.findAll('button').find((b) => b.text() === "I can't do this today")).toBeUndefined()
 
     fetchTask.mockResolvedValueOnce({ ...baseTask, status: 'In-Progress' })
@@ -408,7 +428,7 @@ describe('WorkerTaskDetailView — Complete work', () => {
     expect(wrapper.find('.ns-badge--completed').text()).toBe('Completed')
     expect(wrapper.text()).toContain('Work completed. Thank you.')
     expect(wrapper.findComponent(WorkerCompleteForm).exists()).toBe(false)
-    expect(wrapper.findAll('button').find((b) => b.text().includes('Start task'))).toBeUndefined()
+    expect(wrapper.findAll('button').find((b) => b.text().includes('Start This Task'))).toBeUndefined()
     expect(wrapper.findAll('button').find((b) => b.text() === "I can't do this today")).toBeUndefined()
 
     const backLink = wrapper.get('.worker-detail-completed a[href="/worker"].btn')

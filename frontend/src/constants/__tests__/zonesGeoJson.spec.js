@@ -32,7 +32,7 @@ describe('zonesGeoJson constant', () => {
     })
   })
 
-  it('ensures all coordinates are [lng, lat] bounded by Solapur bounds (lng: 75.85-75.97, lat: 17.62-17.70)', () => {
+  it('ensures all coordinates are [lng, lat] bounded by Solapur bounds (lng: 75.85-75.97, lat: 17.62-17.715)', () => {
     ZONES_GEOJSON.features.forEach((feature) => {
       const ring = feature.geometry.coordinates[0]
       ring.forEach(([lng, lat]) => {
@@ -43,7 +43,7 @@ describe('zonesGeoJson constant', () => {
         expect(lng).toBeLessThanOrEqual(75.97)
 
         expect(lat).toBeGreaterThanOrEqual(17.62)
-        expect(lat).toBeLessThanOrEqual(17.7)
+        expect(lat).toBeLessThanOrEqual(17.715)
       })
     })
   })

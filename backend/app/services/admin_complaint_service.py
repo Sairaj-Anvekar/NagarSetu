@@ -7,10 +7,12 @@ from typing import Any
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session, aliased
 
+from app.core.admin_scope import department_filter
 from app.models import (
     Complaint,
     ComplaintAssignment,
     ComplaintLog,
+    Department,
     Resolution,
     Worker,
     Zone,
@@ -60,6 +62,8 @@ def _apply_filters(stmt: Any, filters: ComplaintFilters, now: datetime) -> Any:
         stmt = stmt.where(Complaint.status == filters.status)
     if filters.category is not None:
         stmt = stmt.where(Complaint.category == filters.category)
+    if filters.department_id is not None:
+        stmt = stmt.where(Complaint.department_id == filters.department_id)
     if filters.zone_id is not None:
         stmt = stmt.where(Complaint.zone_id == filters.zone_id)
     if filters.overdue is not None:
@@ -104,7 +108,7 @@ def _apply_filters(stmt: Any, filters: ComplaintFilters, now: datetime) -> Any:
 
 def list_complaints(
     db: Session,
-    department_id: int,
+    department_id: int | None,
     filters: ComplaintFilters,
     page: int = 1,
     page_size: int = 20,
@@ -116,14 +120,15 @@ def list_complaints(
         now = now.replace(tzinfo=UTC)
 
     count_stmt = select(func.count(Complaint.id)).where(
-        Complaint.department_id == department_id
+        department_filter(Complaint.department_id, department_id)
     )
     count_stmt = _apply_filters(count_stmt, filters, now)
     total = db.scalar(count_stmt) or 0
 
     ResolverWorker = aliased(Worker, name="resolver_worker")
     base_stmt = (
-        select(Complaint, Zone, Worker, Resolution, ResolverWorker)
+        select(Complaint, Zone, Worker, Resolution, ResolverWorker, Department)
+        .outerjoin(Department, Complaint.department_id == Department.id)
         .outerjoin(Zone, Complaint.zone_id == Zone.id)
         .outerjoin(
             ComplaintAssignment,
@@ -135,7 +140,7 @@ def list_complaints(
         .outerjoin(Worker, ComplaintAssignment.worker_id == Worker.id)
         .outerjoin(Resolution, Resolution.complaint_id == Complaint.id)
         .outerjoin(ResolverWorker, Resolution.worker_id == ResolverWorker.id)
-        .where(Complaint.department_id == department_id)
+        .where(department_filter(Complaint.department_id, department_id))
     )
     stmt = _apply_filters(base_stmt, filters, now)
     stmt = (
@@ -146,7 +151,21 @@ def list_complaints(
 
     rows = db.execute(stmt).all()
     items: list[AdminComplaintItem] = []
-    for complaint, zone, worker, resolution, res_worker in rows:
+    for row in rows:
+        if len(row) == 6:
+            complaint, zone, worker, resolution, res_worker, dept_row = row
+        else:
+            complaint, zone, worker, resolution, res_worker = row
+            dept_row = getattr(complaint, "department", None)
+
+        dept_out = None
+        if dept_row is not None:
+            dept_out = RefOut(id=str(dept_row.id), name=dept_row.name)
+        elif getattr(complaint, "department_id", None) is not None:
+            dept_obj = getattr(complaint, "department", None)
+            if dept_obj is not None:
+                dept_out = RefOut(id=str(complaint.department_id), name=dept_obj.name)
+
         resolved_by = None
         if complaint.status == "Completed" and resolution:
             if res_worker:
@@ -159,6 +178,7 @@ def list_complaints(
                 id=str(complaint.id),
                 tracking_code=complaint.tracking_code,
                 category=complaint.category,
+                department=dept_out,
                 status=complaint.status,
                 priority=complaint.priority,
                 zone=RefOut(id=str(zone.id), name=zone.name) if zone else None,
@@ -180,7 +200,7 @@ def list_complaints(
 
 def get_complaint_detail(
     db: Session,
-    department_id: int,
+    department_id: int | None,
     complaint_id: Any,
     now: datetime | None = None,
 ) -> AdminComplaintDetail:
@@ -190,7 +210,9 @@ def get_complaint_detail(
         now = now.replace(tzinfo=UTC)
 
     complaint = db.get(Complaint, complaint_id)
-    if complaint is None or complaint.department_id != department_id:
+    if complaint is None or (
+        department_id is not None and complaint.department_id != department_id
+    ):
         raise ComplaintNotFound("Complaint not found")
 
     zone = db.get(Zone, complaint.zone_id) if complaint.zone_id else None
@@ -245,10 +267,17 @@ def get_complaint_detail(
             worker=worker_ref,
         )
 
+    dept_obj = (
+        db.get(Department, complaint.department_id)
+        if getattr(complaint, "department_id", None) else None
+    )
+    dept_out = RefOut(id=str(dept_obj.id), name=dept_obj.name) if dept_obj else None
+
     return AdminComplaintDetail(
         id=str(complaint.id),
         tracking_code=complaint.tracking_code,
         category=complaint.category,
+        department=dept_out,
         status=complaint.status,
         priority=complaint.priority,
         zone=zone_out,
@@ -271,7 +300,7 @@ def get_complaint_detail(
 
 def export_rows(
     db: Session,
-    department_id: int,
+    department_id: int | None,
     filters: ComplaintFilters,
     now: datetime | None = None,
     limit: int = 5000,
@@ -282,7 +311,8 @@ def export_rows(
         now = now.replace(tzinfo=UTC)
 
     stmt = (
-        select(Complaint, Zone, Worker)
+        select(Complaint, Zone, Worker, Department)
+        .outerjoin(Department, Complaint.department_id == Department.id)
         .outerjoin(Zone, Complaint.zone_id == Zone.id)
         .outerjoin(
             ComplaintAssignment,
@@ -292,7 +322,7 @@ def export_rows(
             ),
         )
         .outerjoin(Worker, ComplaintAssignment.worker_id == Worker.id)
-        .where(Complaint.department_id == department_id)
+        .where(department_filter(Complaint.department_id, department_id))
     )
     stmt = _apply_filters(stmt, filters, now)
     stmt = stmt.order_by(Complaint.created_at.desc(), Complaint.id.desc()).limit(limit)
@@ -301,6 +331,7 @@ def export_rows(
     header = [
         "tracking_code",
         "category",
+        "department",
         "zone",
         "status",
         "priority",
@@ -311,11 +342,12 @@ def export_rows(
         "description",
     ]
     result = [header]
-    for complaint, zone, worker in rows:
+    for complaint, zone, worker, dept in rows:
         result.append(
             [
                 complaint.tracking_code or "",
                 complaint.category or "",
+                dept.name if dept else "",
                 zone.name if zone else "",
                 complaint.status or "",
                 complaint.priority or "",

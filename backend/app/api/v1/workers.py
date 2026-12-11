@@ -1,13 +1,14 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_admin
+from app.core.admin_scope import admin_department
 from app.db.session import get_db
 from app.models import Admin
 from app.schemas.common import Page
-from app.schemas.workers import WorkerCreate, WorkerOut, WorkerUpdate
+from app.schemas.workers import WorkerCreate, WorkerCreated, WorkerOut, WorkerUpdate
 from app.services import worker_service
 
 router = APIRouter(
@@ -25,7 +26,7 @@ def get_workers(
     page_size: int = Query(default=20, ge=1, le=100),
 ) -> Page[WorkerOut]:
     items, total = worker_service.list_workers(
-        db, page=page, page_size=page_size, department_id=admin.department_id
+        db, page=page, page_size=page_size, department_id=admin_department(admin)
     )
     counts = worker_service.active_task_counts(db, [w.id for w in items])
     worker_outs: list[WorkerOut] = []
@@ -42,15 +43,17 @@ def get_workers(
     )
 
 
-@router.post("", response_model=WorkerOut, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=WorkerCreated, status_code=status.HTTP_201_CREATED)
 def create_worker(
     payload: WorkerCreate,
+    response: Response,
     db: Annotated[Session, Depends(get_db)],
     admin: Annotated[Admin, Depends(get_current_admin)],
 ) -> WorkerOut:
+    response.headers["Cache-Control"] = "no-store"
     try:
         worker = worker_service.create_worker(
-            db, payload, department_id=admin.department_id
+            db, payload, department_id=admin_department(admin)
         )
     except worker_service.DuplicatePhone:
         raise HTTPException(
@@ -59,7 +62,7 @@ def create_worker(
         ) from None
 
     counts = worker_service.active_task_counts(db, [worker.id])
-    out = WorkerOut.model_validate(worker)
+    out = WorkerCreated.model_validate(worker)
     out.active_tasks = counts.get(worker.id, 0)
     return out
 
@@ -71,12 +74,15 @@ def update_worker(
     db: Annotated[Session, Depends(get_db)],
     admin: Annotated[Admin, Depends(get_current_admin)],
 ) -> WorkerOut:
-    worker = worker_service.set_worker_active(
-        db,
-        worker_id=worker_id,
-        is_active=payload.is_active,
-        department_id=admin.department_id,
-    )
+    if payload.department_id is not None or payload.zone_id is not None:
+        worker = worker_service.update_placement(db, worker_id, payload, admin_department(admin))
+    elif payload.is_active is not None:
+        worker = worker_service.set_worker_active(
+            db, worker_id=worker_id, is_active=payload.is_active,
+            department_id=admin_department(admin),
+        )
+    else:
+        raise HTTPException(422, "Provide a department, zone, or active status")
     if worker is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

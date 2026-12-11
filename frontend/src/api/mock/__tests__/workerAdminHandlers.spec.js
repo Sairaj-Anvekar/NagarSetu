@@ -78,7 +78,6 @@ describe('workerAdminRoutes - POST /workers validation and duplicate check', () 
       client.post('/workers', {
         name: 'Kavita Deshmukh',
         phone: '9822211111',
-        pin: '8888',
         department_id: 'd1',
         zone_id: 'z1',
       }),
@@ -94,7 +93,6 @@ describe('workerAdminRoutes - POST /workers validation and duplicate check', () 
         {
           name: 'Kavita Deshmukh',
           phone: '9822211111',
-          pin: '8888',
           department_id: 'd1',
           zone_id: 'z1',
         },
@@ -126,7 +124,7 @@ describe('workerAdminRoutes - POST /workers validation and duplicate check', () 
       expect(detail).toEqual([
         { loc: ['body', 'name'], msg: 'Name must be at least 2 characters' },
         { loc: ['body', 'phone'], msg: 'Enter a valid phone number' },
-        { loc: ['body', 'pin'], msg: 'PIN must be exactly 4 digits' },
+        { loc: ['body', 'pin'], msg: 'PINs are generated automatically' },
         { loc: ['body', 'department_id'], msg: 'Choose a department' },
         { loc: ['body', 'zone_id'], msg: 'Choose a zone' },
       ])
@@ -141,7 +139,6 @@ describe('workerAdminRoutes - POST /workers validation and duplicate check', () 
         {
           name: 'Duplicate Worker',
           phone: '9876543210',
-          pin: '1234',
           department_id: 'd1',
           zone_id: 'z1',
         },
@@ -160,7 +157,6 @@ describe('workerAdminRoutes - POST /workers validation and duplicate check', () 
         {
           name: 'Duplicate Worker With Spaces',
           phone: '+91 98765 43210',
-          pin: '1234',
           department_id: 'd1',
           zone_id: 'z1',
         },
@@ -190,11 +186,10 @@ describe('workerAdminRoutes - POST /workers creation, login, and reset', () => {
     resetMockWorkers()
   })
 
-  it('creates worker in-place, returns 201 with exactly 6 fields, and increments GET /workers count to 9', async () => {
+  it('creates worker in-place, returns 201 with a one-time generated PIN, and increments GET /workers count to 9', async () => {
     const createRes = await client.post('/workers', {
       name: '  Kavita Deshmukh  ',
       phone: '9822211111',
-      pin: '8888',
       department_id: 'd1',
       zone_id: 'z1',
     })
@@ -203,13 +198,14 @@ describe('workerAdminRoutes - POST /workers creation, login, and reset', () => {
     expect(createRes.data).toEqual({
       id: '109',
       name: 'Kavita Deshmukh',
-      phone: '+919822211111',
+      phone: '+919822211111', generated_pin: expect.stringMatching(/^\d{4}$/),
       department: 'Solid Waste Management',
       zone: 'Zone A',
       is_active: true,
     })
 
-    const jsonString = JSON.stringify(createRes.data)
+    expect(createRes.data).not.toHaveProperty('pin')
+    const jsonString = JSON.stringify({ ...createRes.data, generated_pin: undefined })
     expect(jsonString).not.toContain('pin')
     expect(jsonString).not.toContain('department_id')
     expect(jsonString).not.toContain('zone_id')
@@ -220,17 +216,16 @@ describe('workerAdminRoutes - POST /workers creation, login, and reset', () => {
   })
 
   it('allows the newly created worker to log in immediately via authRoutes, rejecting wrong PIN with 401', async () => {
-    await client.post('/workers', {
+    const created = await client.post('/workers', {
       name: 'Kavita Deshmukh',
       phone: '9822211111',
-      pin: '8888',
       department_id: 'd1',
       zone_id: 'z1',
     })
 
     const loginRes = await client.post('/auth/worker/login', {
       phone: '9822211111',
-      pin: '8888',
+      pin: created.data.generated_pin,
     })
     expect(loginRes.status).toBe(200)
     expect(loginRes.data.user.name).toBe('Kavita Deshmukh')
@@ -239,7 +234,7 @@ describe('workerAdminRoutes - POST /workers creation, login, and reset', () => {
     await expect(
       client.post('/auth/worker/login', {
         phone: '9822211111',
-        pin: '0000',
+        pin: created.data.generated_pin === '0000' ? '0001' : '0000',
       }),
     ).rejects.toMatchObject({
       response: { status: 401 },
@@ -247,14 +242,14 @@ describe('workerAdminRoutes - POST /workers creation, login, and reset', () => {
   })
 
   it('removes the created worker when resetMockWorkers is called', async () => {
-    await client.post('/workers', {
+    const created = await client.post('/workers', {
       name: 'Kavita Deshmukh',
       phone: '9822211111',
-      pin: '8888',
       department_id: 'd1',
       zone_id: 'z1',
     })
 
+    expect(created.data.generated_pin).toMatch(/^\d{4}$/)
     resetMockWorkers()
 
     const getRes = await client.get('/workers')

@@ -121,7 +121,7 @@ describe('AdminComplaintsView — initial loading, errors, and empty states', ()
     expect(wrapper.findComponent(LoadingSpinner).exists()).toBe(true)
     expect(wrapper.find('.ns-header-count').text()).toBe('Loading...')
     expect(wrapper.find('.ns-page-subtitle').text()).toContain(
-      'Search, filter and review every complaint in your department.',
+      'Search, filter and review complaints across your managed departments.',
     )
 
     resolveComplaints({ items: [], total: 0, page: 1, pageSize: 20 })
@@ -211,7 +211,7 @@ describe('AdminComplaintsView — initial loading, errors, and empty states', ()
     const emptyState = wrapper.findComponent(EmptyState)
     expect(emptyState.exists()).toBe(true)
     expect(emptyState.text()).toContain('No complaints yet')
-    expect(emptyState.text()).toContain('Complaints for your department will appear here.')
+    expect(emptyState.text()).toContain('Submitted complaints will appear here.')
     expect(emptyState.find('button').exists()).toBe(false)
   })
 
@@ -856,7 +856,3 @@ describe('AdminComplaintsView — CSV export trigger and active filters', () => 
     expect(rows[2].find('.worker-unassigned-pill').text()).toBe('Unassigned')
   })
 })
-
-
-
-

@@ -16,8 +16,6 @@ const form = reactive({
   phone: '',
   department_id: '',
   zone_id: '',
-  pin: '',
-  confirmPin: '',
 })
 
 const fieldErrors = reactive({
@@ -25,15 +23,12 @@ const fieldErrors = reactive({
   phone: '',
   department_id: '',
   zone_id: '',
-  pin: '',
-  confirmPin: '',
 })
 
 const submitError = ref('')
 const isSubmitting = ref(false)
 const createdWorker = ref(null)
-const showPin = ref(false)
-const showConfirmPin = ref(false)
+const createdPin = ref('')
 
 const departments = ref([])
 const zones = ref([])
@@ -47,23 +42,14 @@ const sortedDepartments = computed(() => {
   return [...departments.value].sort((a, b) => a.name.localeCompare(b.name))
 })
 
-function onPinInput(event) {
-  form.pin = event.target.value.replace(/\D/g, '').slice(0, 4)
-}
-
-function onConfirmPinInput(event) {
-  form.confirmPin = event.target.value.replace(/\D/g, '').slice(0, 4)
-}
-
 function clearFieldErrors() {
   fieldErrors.name = ''
   fieldErrors.phone = ''
   fieldErrors.department_id = ''
   fieldErrors.zone_id = ''
-  fieldErrors.pin = ''
-  fieldErrors.confirmPin = ''
   submitError.value = ''
 }
+
 
 function validateClient() {
   clearFieldErrors()
@@ -71,7 +57,7 @@ function validateClient() {
 
   const trimmedName = form.name.trim()
   if (trimmedName.length < 2) {
-    fieldErrors.name = "Enter the worker's full name."
+    fieldErrors.name = "Enter the worker's name."
     isValid = false
   }
 
@@ -88,16 +74,6 @@ function validateClient() {
 
   if (!form.zone_id) {
     fieldErrors.zone_id = 'Choose a zone.'
-    isValid = false
-  }
-
-  if (!/^\d{4}$/.test(form.pin)) {
-    fieldErrors.pin = 'PIN must be exactly 4 digits.'
-    isValid = false
-  }
-
-  if (!form.confirmPin || form.confirmPin !== form.pin) {
-    fieldErrors.confirmPin = 'PINs do not match.'
     isValid = false
   }
 
@@ -134,7 +110,6 @@ async function handleSubmit() {
   const submitPayload = {
     name: form.name,
     phone: form.phone,
-    pin: form.pin,
     department_id: form.department_id,
     zone_id: form.zone_id,
   }
@@ -146,6 +121,7 @@ async function handleSubmit() {
     const worker = await createWorker(submitPayload)
     if (!isMounted) return
 
+    createdPin.value = worker.generated_pin
     createdWorker.value = worker
   } catch (err) {
     if (!isMounted) return
@@ -164,10 +140,6 @@ async function handleSubmit() {
         fieldErrors.phone = serverFieldErrors.phone
         hasMappedFieldError = true
       }
-      if (serverFieldErrors.pin) {
-        fieldErrors.pin = serverFieldErrors.pin
-        hasMappedFieldError = true
-      }
       if (serverFieldErrors.department_id) {
         fieldErrors.department_id = serverFieldErrors.department_id
         hasMappedFieldError = true
@@ -177,13 +149,12 @@ async function handleSubmit() {
         hasMappedFieldError = true
       }
 
+
       if (!hasMappedFieldError) {
         submitError.value = getErrorMessage(err)
       }
     }
   } finally {
-    form.pin = ''
-    form.confirmPin = ''
     if (isMounted) {
       isSubmitting.value = false
     }
@@ -192,12 +163,11 @@ async function handleSubmit() {
 
 function handleAddAnother() {
   createdWorker.value = null
+  createdPin.value = ''
   form.name = ''
   form.phone = ''
   form.department_id = ''
   form.zone_id = ''
-  form.pin = ''
-  form.confirmPin = ''
   clearFieldErrors()
 }
 
@@ -278,7 +248,7 @@ defineExpose({
                 </div>
               </div>
               <p class="text-secondary mb-4">
-                They can now sign in with their phone number and the PIN you set.
+                Login PIN: <strong>{{ createdPin }}</strong>. Share these credentials with the worker so they can sign in.
               </p>
               <div class="d-flex align-items-center gap-2 flex-wrap">
                 <button type="button" class="btn btn-primary ns-btn-gradient" @click="handleAddAnother">
@@ -302,14 +272,14 @@ defineExpose({
 
             <form novalidate @submit.prevent="handleSubmit">
               <div class="mb-3">
-                <label for="worker-name" class="form-label fw-semibold">Full name</label>
+                <label for="worker-name" class="form-label fw-semibold">Name</label>
                 <input
                   id="worker-name"
                   v-model="form.name"
                   type="text"
                   class="form-control ns-form-control"
                   autocomplete="off"
-                  placeholder="e.g. Ramesh Kumar"
+                  placeholder="e.g. Rahul G"
                   :class="{ 'is-invalid': !!fieldErrors.name }"
                 />
                 <div v-if="fieldErrors.name" class="invalid-feedback">{{ fieldErrors.name }}</div>
@@ -337,24 +307,13 @@ defineExpose({
 
               <div class="mb-3">
                 <label for="worker-department" class="form-label fw-semibold">Department</label>
-                <div class="ns-readonly-field">
-                  <input
-                    type="text"
-                    class="form-control ns-form-control ns-input-readonly"
-                    value="Sanitation"
-                    readonly
-                    aria-label="Department (read-only)"
-                  />
-                  <span class="ns-readonly-badge">Fixed</span>
-                </div>
-                <!-- Hidden select keeps form.department_id bound and test queries functioning -->
                 <select
                   id="worker-department"
                   v-model="form.department_id"
-                  class="visually-hidden"
+                  class="form-select ns-form-select"
                   :class="{ 'is-invalid': !!fieldErrors.department_id }"
-                  tabindex="-1"
-                  aria-hidden="true"
+
+
                 >
                   <option value="">Select department</option>
                   <option v-for="dept in sortedDepartments" :key="dept.id" :value="dept.id">
@@ -384,65 +343,7 @@ defineExpose({
                 </div>
               </div>
 
-              <div class="row g-3 mb-4">
-                <div class="col-12 col-sm-6">
-                  <label for="worker-pin" class="form-label fw-semibold">PIN</label>
-                  <div class="input-group">
-                    <input
-                      id="worker-pin"
-                      :value="form.pin"
-                      :type="showPin ? 'text' : 'password'"
-                      inputmode="numeric"
-                      maxlength="4"
-                      class="form-control ns-form-control"
-                      autocomplete="new-password"
-                      placeholder="••••"
-                      :class="{ 'is-invalid': !!fieldErrors.pin }"
-                      @input="onPinInput"
-                    />
-                    <button
-                      type="button"
-                      class="btn btn-outline-secondary ns-pin-toggle"
-                      :aria-label="showPin ? 'Hide PIN' : 'Show PIN'"
-                      @click="showPin = !showPin"
-                    >
-                      {{ showPin ? 'Hide' : 'Show' }}
-                    </button>
-                  </div>
-                  <div class="form-text text-secondary small">4 digits. The worker uses it to sign in.</div>
-                  <div v-if="fieldErrors.pin" class="invalid-feedback d-block">{{ fieldErrors.pin }}</div>
-                </div>
-
-                <div class="col-12 col-sm-6">
-                  <label for="worker-confirm-pin" class="form-label fw-semibold">Confirm PIN</label>
-                  <div class="input-group">
-                    <input
-                      id="worker-confirm-pin"
-                      :value="form.confirmPin"
-                      :type="showConfirmPin ? 'text' : 'password'"
-                      inputmode="numeric"
-                      maxlength="4"
-                      class="form-control ns-form-control"
-                      autocomplete="new-password"
-                      placeholder="••••"
-                      :class="{ 'is-invalid': !!fieldErrors.confirmPin }"
-                      @input="onConfirmPinInput"
-                    />
-                    <button
-                      type="button"
-                      class="btn btn-outline-secondary ns-pin-toggle"
-                      :aria-label="showConfirmPin ? 'Hide confirm PIN' : 'Show confirm PIN'"
-                      @click="showConfirmPin = !showConfirmPin"
-                    >
-                      {{ showConfirmPin ? 'Hide' : 'Show' }}
-                    </button>
-                  </div>
-                  <div v-if="fieldErrors.confirmPin" class="invalid-feedback d-block">
-                    {{ fieldErrors.confirmPin }}
-                  </div>
-                </div>
-              </div>
-
+              <p class="text-secondary mb-4">A random 4-digit login PIN is generated when you add the worker and shown once after creation.</p>
               <div class="d-flex align-items-center gap-3">
                 <button
                   type="submit"
@@ -480,7 +381,7 @@ defineExpose({
               </li>
               <li class="ns-side-card__item">
                 <span class="ns-side-card__bullet" aria-hidden="true">2</span>
-                <span>Sees only complaints and tasks assigned to their own zone.</span>
+                <span>Sees only their assigned tasks within their department.</span>
               </li>
               <li class="ns-side-card__item">
                 <span class="ns-side-card__bullet" aria-hidden="true">3</span>
@@ -733,4 +634,3 @@ defineExpose({
   }
 }
 </style>
-

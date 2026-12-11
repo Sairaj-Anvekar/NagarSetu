@@ -252,7 +252,7 @@ function handleConfirm() {
           <line x1="12" y1="8" x2="12.01" y2="8" />
         </svg>
         <span>
-          Choosing a category from another department moves this complaint to that team. It then leaves your lists.
+          Choosing a category from another department routes this complaint to that team.
         </span>
       </div>
 

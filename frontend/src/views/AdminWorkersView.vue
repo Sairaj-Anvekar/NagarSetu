@@ -12,6 +12,7 @@ import { computeZoneCoverage, DEFAULT_ZONES, getPrimaryZoneGap } from '../utils/
 import { getErrorMessage } from '../utils/apiError'
 import { formatPhone } from '../utils/formatPhone'
 import { labelOf } from '../utils/labelOf'
+import WorkerPlacementForm from '../components/admin/WorkerPlacementForm.vue'
 
 const workers = ref([])
 const total = ref(0)
@@ -396,6 +397,9 @@ defineExpose({
               <template #cell-worker="{ row }">
                 <div class="worker-identity">
                   <span class="worker-name fw-semibold d-block">{{ row.name }}</span>
+                  <span v-if="labelOf(row.department)" class="text-secondary small">
+                    {{ labelOf(row.department) }}
+                  </span>
                   <span class="worker-phone text-secondary small">{{ formatPhone(row.phone) }}</span>
                 </div>
               </template>
@@ -419,6 +423,7 @@ defineExpose({
               </template>
 
               <template #cell-actions="{ row }">
+                <WorkerPlacementForm :worker="row" @saved="loadWorkers" />
                 <div v-if="confirmingId === row.id" class="d-inline-flex align-items-center flex-wrap gap-2">
                   <span class="small fw-semibold text-danger">Deactivate this worker?</span>
                   <button

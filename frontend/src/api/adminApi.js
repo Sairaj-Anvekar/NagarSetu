@@ -272,6 +272,7 @@ export function normalizeAdminComplaintListItem(raw) {
     id: raw.id !== undefined && raw.id !== null ? String(raw.id) : '',
     tracking_code: typeof raw.tracking_code === 'string' ? raw.tracking_code : '',
     category: typeof raw.category === 'string' ? raw.category : '',
+    department: raw.department || null,
     status: typeof raw.status === 'string' ? raw.status : '',
     priority: typeof raw.priority === 'string' ? raw.priority : '',
     zone,

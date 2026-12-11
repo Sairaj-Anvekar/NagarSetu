@@ -59,11 +59,10 @@ function handlePostWorker({ headers, body }) {
     errors.push({ loc: ['body', 'phone'], msg: 'Enter a valid phone number' })
   }
 
-  const pin = body?.pin
-  if (typeof pin !== 'string' || !/^\d{4}$/.test(pin)) {
-    errors.push({ loc: ['body', 'pin'], msg: 'PIN must be exactly 4 digits' })
+  if (body?.pin != null) {
+    errors.push({ loc: ['body', 'pin'], msg: 'PINs are generated automatically' })
   }
-
+  const pin = String(crypto.getRandomValues(new Uint32Array(1))[0] % 10000).padStart(4, '0')
   const department = MOCK_DEPARTMENTS.find((d) => d.id === body?.department_id)
   if (!department) {
     errors.push({ loc: ['body', 'department_id'], msg: 'Choose a department' })
@@ -105,14 +104,21 @@ function handlePostWorker({ headers, body }) {
 
   return {
     status: 201,
-    data: toAdminWorker(newWorker),
+    data: { ...toAdminWorker(newWorker), generated_pin: pin },
   }
 }
 
 function handlePatchWorker({ headers, params, body }) {
   requireAdmin(headers)
 
-  if (!body || typeof body.is_active !== 'boolean') {
+  if (!body || typeof body !== 'object') {
+    throw new MockHttpError(422, [{ msg: 'Field required' }])
+  }
+
+  const hasActive = body.is_active !== undefined
+  const hasDept = body.department_id !== undefined
+  const hasZone = body.zone_id !== undefined
+  if ((!hasActive && !hasDept && !hasZone) || (hasActive && typeof body.is_active !== 'boolean')) {
     throw new MockHttpError(422, [{ msg: 'Field required' }])
   }
 
@@ -125,7 +131,27 @@ function handlePatchWorker({ headers, params, body }) {
     throw new MockHttpError(500, 'Internal server error')
   }
 
-  worker.is_active = body.is_active
+  if (hasDept) {
+    const dept = MOCK_DEPARTMENTS.find((d) => String(d.id) === String(body.department_id))
+    if (!dept) {
+      throw new MockHttpError(422, [{ loc: ['body', 'department_id'], msg: 'Invalid assignment' }])
+    }
+    worker.department_id = dept.id
+    worker.department = dept.name
+  }
+
+  if (hasZone) {
+    const zone = MOCK_ZONES.find((z) => String(z.id) === String(body.zone_id))
+    if (!zone) {
+      throw new MockHttpError(422, [{ loc: ['body', 'zone_id'], msg: 'Invalid assignment' }])
+    }
+    worker.zone_id = zone.id
+    worker.zone = zone.name
+  }
+
+  if (hasActive) {
+    worker.is_active = body.is_active
+  }
 
   return {
     status: 200,

@@ -65,6 +65,7 @@ class AdminComplaintItem(BaseModel):
     id: str
     tracking_code: str
     category: str
+    department: RefOut | None = None
     status: str
     priority: str
     zone: RefOut | None = None
@@ -132,6 +133,7 @@ class TriageReviewOut(BaseModel):
 class ComplaintFilters:
     status: str | None = None
     category: str | None = None
+    department_id: int | None = None
     zone_id: int | None = None
     overdue: bool | None = None
     unassigned: bool | None = None

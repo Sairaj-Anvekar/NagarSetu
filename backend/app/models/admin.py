@@ -1,4 +1,4 @@
-from sqlalchemy import Boolean, ForeignKey, Integer, String, true
+from sqlalchemy import Boolean, ForeignKey, Integer, String, false, true
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -10,6 +10,7 @@ class Admin(TimestampMixin, Base):
     __tablename__ = "admin"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    is_central: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     department_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("department.id"), nullable=False
     )

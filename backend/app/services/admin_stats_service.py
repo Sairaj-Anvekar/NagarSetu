@@ -5,6 +5,7 @@ from typing import Any
 from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session
 
+from app.core.admin_scope import department_filter
 from app.core.categories import CATEGORIES, get_category
 from app.core.config import get_settings
 from app.models import Complaint, ComplaintAssignment, Department, TriageQueue, Zone
@@ -24,7 +25,7 @@ IST = timezone(timedelta(hours=5, minutes=30))
 
 def get_stats(
     db: Session,
-    department_id: int,
+    department_id: int | None,
     now: datetime | None = None,
 ) -> StatsOut:
     if now is None:
@@ -32,7 +33,8 @@ def get_stats(
     elif now.tzinfo is None:
         now = now.replace(tzinfo=UTC)
 
-    dept = db.get(Department, department_id)
+    dept = (db.get(Department, department_id) if department_id is not None
+            else RefOut(id="all", name="All departments"))
     if dept is None:
         raise LookupError(f"Department {department_id} not found")
 
@@ -59,7 +61,7 @@ def get_stats(
                 ~active_assignment_exists,
             )
             .label("unassigned"),
-        ).where(Complaint.department_id == department_id)
+        ).where(department_filter(Complaint.department_id, department_id))
     ).one()
 
     totals = StatsTotals(
@@ -74,14 +76,14 @@ def get_stats(
     cat_counts = dict(
         db.execute(
             select(Complaint.category, func.count())
-            .where(Complaint.department_id == department_id)
+            .where(department_filter(Complaint.department_id, department_id))
             .group_by(Complaint.category)
         ).all()
     )
     by_category = [
         CategoryCount(category=cat_name, count=cat_counts.get(cat_name, 0))
         for cat_name, info in CATEGORIES.items()
-        if info.department_name == dept.name
+        if department_id is None or info.department_name == dept.name
     ]
 
     zone_rows = db.execute(
@@ -90,7 +92,7 @@ def get_stats(
             Complaint,
             and_(
                 Complaint.zone_id == Zone.id,
-                Complaint.department_id == department_id,
+                department_filter(Complaint.department_id, department_id),
             ),
         )
         .group_by(Zone.id, Zone.name)
@@ -104,7 +106,7 @@ def get_stats(
             Complaint,
             and_(
                 Complaint.zone_id == Zone.id,
-                Complaint.department_id == department_id,
+                department_filter(Complaint.department_id, department_id),
                 Complaint.status != "Completed",
                 ~active_assignment_exists,
             ),
@@ -122,7 +124,7 @@ def get_stats(
             .join(Complaint, TriageQueue.complaint_id == Complaint.id)
             .where(
                 TriageQueue.status == "pending",
-                Complaint.department_id == department_id,
+                department_filter(Complaint.department_id, department_id),
             )
         )
         or 0
@@ -140,7 +142,7 @@ def get_stats(
 
 def get_trends(
     db: Session,
-    department_id: int,
+    department_id: int | None,
     days: int,
     now: datetime | None = None,
 ) -> list[TrendPoint]:
@@ -159,7 +161,7 @@ def get_trends(
     created_rows = db.execute(
         select(created_date_col, func.count())
         .where(
-            Complaint.department_id == department_id,
+            department_filter(Complaint.department_id, department_id),
             created_date_col >= start_date,
             created_date_col <= today_ist,
         )
@@ -174,7 +176,7 @@ def get_trends(
     completed_rows = db.execute(
         select(completed_date_col, func.count())
         .where(
-            Complaint.department_id == department_id,
+            department_filter(Complaint.department_id, department_id),
             Complaint.resolved_at.is_not(None),
             completed_date_col >= start_date,
             completed_date_col <= today_ist,
@@ -227,7 +229,7 @@ def label_hotspots(
 
 def get_hotspots(
     db: Session,
-    department_id: int,
+    department_id: int | None,
     days: int = 30,
     category: str | None = None,
     now: datetime | None = None,
@@ -260,7 +262,7 @@ def get_hotspots(
         )
         .outerjoin(Zone, Complaint.zone_id == Zone.id)
         .where(
-            Complaint.department_id == department_id,
+            department_filter(Complaint.department_id, department_id),
             Complaint.location.is_not(None),
             Complaint.created_at >= cutoff,
         )
