@@ -316,7 +316,8 @@ def test_admin_complaints_list_and_filters(
     assert set(body.keys()) == {"items", "total", "page", "page_size"}
     assert body["total"] == 1
     assert len(body["items"]) == 1
-    assert len(body["items"][0].keys()) == 13
+    assert len(body["items"][0].keys()) == 14
+    assert "department" in body["items"][0]
     assert "resolved_by" in body["items"][0]
     assert body["items"][0]["resolved_by"] is None
     assert_no_forbidden_keys(body)
@@ -532,11 +533,12 @@ def test_admin_triage_review_patch(
     assert fake_session.rollback_count == 3
 
 
-def test_admin_complaint_item_schema_13_keys() -> None:
+def test_admin_complaint_item_schema_14_keys() -> None:
     expected_keys = {
         "id",
         "tracking_code",
         "category",
+        "department",
         "status",
         "priority",
         "zone",
@@ -549,7 +551,7 @@ def test_admin_complaint_item_schema_13_keys() -> None:
         "resolved_by",
     }
     assert set(AdminComplaintItem.model_fields.keys()) == expected_keys
-    assert len(AdminComplaintItem.model_fields) == 13
+    assert len(AdminComplaintItem.model_fields) == 14
 
     item = AdminComplaintItem(
         id="c1",
@@ -642,6 +644,7 @@ def test_admin_complaints_list_resolved_by_contract(
         "id",
         "tracking_code",
         "category",
+        "department",
         "status",
         "priority",
         "zone",
@@ -655,7 +658,7 @@ def test_admin_complaints_list_resolved_by_contract(
     }
     for it in items:
         assert set(it.keys()) == expected_keys
-        assert len(it.keys()) == 13
+        assert len(it.keys()) == 14
 
     assert items[0]["status"] == "Completed"
     assert items[0]["resolved_by"] == {"id": "2", "name": "Ramesh"}
@@ -850,5 +853,5 @@ def test_list_complaints_outer_join_service_mapping() -> None:
     assert items[3].resolved_by == RefOut(id="30", name="Unknown")
 
     for it in items:
-        assert len(it.model_dump()) == 13
+        assert len(it.model_dump()) == 14
 

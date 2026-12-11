@@ -115,11 +115,11 @@ def test_actual_assignment_and_start_queue_notices(notices, complaint, monkeypat
         assert len(notices) == 2
 
 
-@pytest.mark.parametrize("status, expected", [
-    ("Assigned", "assigned to a field worker"),
-    ("In-Progress", "Work has started"),
+@pytest.mark.parametrize("status, expected, expect_buttons", [
+    ("Assigned", "assigned to a field worker", True),
+    ("In-Progress", "Work has started", False),
 ])
-def test_status_delivery_message_and_client_cleanup(monkeypatch, status, expected):
+def test_status_delivery_message_and_client_cleanup(monkeypatch, status, expected, expect_buttons):
     sent = []
     closed = []
     client = SimpleNamespace(
@@ -130,4 +130,8 @@ def test_status_delivery_message_and_client_cleanup(monkeypatch, status, expecte
     assert notification_service.send_status_notice(123, "GRV-2026-AB12", status)
     assert expected in sent[0][0][1]
     assert "GRV-2026-AB12" in sent[0][0][1]
+    if expect_buttons:
+        assert sent[0][1]["reply_markup"] is not None
+    else:
+        assert sent[0][1]["reply_markup"] is None
     assert closed == [True]

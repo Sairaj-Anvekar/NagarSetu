@@ -2,6 +2,7 @@ from datetime import UTC, datetime
 
 from sqlalchemy import select
 
+from app.core.admin_scope import admin_department, department_filter
 from app.models import Complaint, ComplaintAssignment, Worker
 from app.models.constants import ActorType, LogEvent
 from app.services import assignment_service, complaint_log_service, notification_service
@@ -14,7 +15,7 @@ class AssignmentConflict(Exception):
 
 def get_complaint(db, department_id, complaint_id, *, lock=False):
     stmt = select(Complaint).where(
-        Complaint.id == complaint_id, Complaint.department_id == department_id
+        Complaint.id == complaint_id, department_filter(Complaint.department_id, department_id)
     )
     if lock:
         stmt = stmt.with_for_update()
@@ -42,7 +43,7 @@ def eligible_workers(db, department_id, complaint_id):
 
 
 def assign(db, admin, complaint_id, worker_id, expected_worker_id):
-    complaint = get_complaint(db, admin.department_id, complaint_id, lock=True)
+    complaint = get_complaint(db, admin_department(admin), complaint_id, lock=True)
     if complaint.status != "Submitted":
         raise AssignmentConflict("Only submitted complaints can be assigned or reassigned.")
     current = assignment_service.get_active_assignment(db, complaint.id)

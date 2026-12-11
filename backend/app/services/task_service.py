@@ -105,6 +105,7 @@ def list_active_tasks(
         .join(ComplaintAssignment, ComplaintAssignment.complaint_id == Complaint.id)
         .where(
             ComplaintAssignment.is_active.is_(True),
+            Complaint.department_id == worker.department_id,
             ComplaintAssignment.worker_id == worker.id,
             Complaint.status != ComplaintStatus.COMPLETED.value,
         )
@@ -116,6 +117,7 @@ def list_active_tasks(
         .join(ComplaintAssignment, ComplaintAssignment.complaint_id == Complaint.id)
         .where(
             ComplaintAssignment.is_active.is_(True),
+            Complaint.department_id == worker.department_id,
             ComplaintAssignment.worker_id == worker.id,
             Complaint.status != ComplaintStatus.COMPLETED.value,
         )
@@ -144,6 +146,7 @@ def list_history(
             ComplaintAssignment.end_reason
             == AssignmentEndReason.COMPLETED.value,
             Complaint.status == ComplaintStatus.COMPLETED.value,
+            Complaint.department_id == worker.department_id,
         )
     )
     total = db.scalar(count_stmt) or 0
@@ -156,6 +159,7 @@ def list_history(
             ComplaintAssignment.end_reason
             == AssignmentEndReason.COMPLETED.value,
             Complaint.status == ComplaintStatus.COMPLETED.value,
+            Complaint.department_id == worker.department_id,
         )
         .order_by(Complaint.resolved_at.desc())
         .offset((page - 1) * page_size)
@@ -177,7 +181,10 @@ def _find_active(
             & (ComplaintAssignment.is_active.is_(True))
             & (ComplaintAssignment.worker_id == worker.id),
         )
-        .where(Complaint.id == complaint_id)
+        .where(
+            Complaint.id == complaint_id,
+            Complaint.department_id == worker.department_id,
+        )
         .with_for_update(of=Complaint)
     )
     row = db.execute(stmt).first()
@@ -203,6 +210,7 @@ def get_task(
         )
         .where(
             Complaint.id == complaint_id,
+            Complaint.department_id == worker.department_id,
             Complaint.status != ComplaintStatus.COMPLETED.value,
         )
     )
@@ -270,6 +278,8 @@ def defer_task(
         raise TaskNotFound()
 
     complaint, assignment = active_pair
+    if complaint.status != ComplaintStatus.IN_PROGRESS.value:
+        raise TaskConflict("Task must be started before it can be deferred")
 
     complaint.carry_forward_count += 1
     assignment.is_active = False

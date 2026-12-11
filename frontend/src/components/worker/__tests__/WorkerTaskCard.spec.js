@@ -203,6 +203,17 @@ describe('WorkerTaskCard', () => {
     expect(wrapper.find('.worker-task-card__zone-chip').exists()).toBe(false)
   })
 
+  it('renders disabled Directions button for unstarted Submitted tasks', () => {
+    const wrapper = mount(WorkerTaskCard, {
+      props: { task: { ...baseTask, status: 'Submitted' }, now: NOW },
+    })
+
+    expect(wrapper.find('a.btn').exists()).toBe(false)
+    const disabledBtn = wrapper.find('button.worker-task-card__directions-btn')
+    expect(disabledBtn.exists()).toBe(true)
+    expect(disabledBtn.attributes('disabled')).toBeDefined()
+  })
+
   it('never renders citizen personal info even if present on the task object', () => {
     const taskWithPii = {
       ...baseTask,

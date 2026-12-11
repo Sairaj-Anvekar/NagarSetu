@@ -40,7 +40,7 @@ const adminDepartment = computed(() => {
 const eyebrow = computed(() => {
   const dept = adminDepartment.value
   const upper = dept.trim().toUpperCase()
-  return upper.endsWith('DEPARTMENT') ? upper : `${upper} DEPARTMENT`
+  return upper === 'ALL DEPARTMENTS' || upper.endsWith('DEPARTMENT') ? upper : `${upper} DEPARTMENT`
 })
 
 async function loadTriage() {

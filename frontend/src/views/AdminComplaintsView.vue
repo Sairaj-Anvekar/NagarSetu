@@ -23,6 +23,7 @@ import { buildComplaintsCsvFilename, downloadBlob } from '../utils/downloadBlob'
 const columns = [
   { key: 'tracking_code', label: 'Tracking code' },
   { key: 'category', label: 'Category' },
+  { key: 'department', label: 'Department' },
   { key: 'zone', label: 'Zone' },
   { key: 'priority', label: 'Priority' },
   { key: 'status', label: 'Status' },
@@ -57,6 +58,7 @@ const filters = ref({
 const categories = ref([])
 const zones = ref([])
 const statsTotals = ref(null)
+const scopeName = ref('')
 const restoreScroll = useListScroll()
 let requestId = 0
 let controller
@@ -70,10 +72,10 @@ onBeforeUnmount(() => {
 })
 
 const eyebrow = computed(() => {
-  const dept = authStore?.user?.department?.name || authStore?.user?.department || ''
+  const dept = scopeName.value || authStore?.user?.department?.name || authStore?.user?.department || ''
   if (!dept || typeof dept !== 'string') return ''
   const upper = dept.trim().toUpperCase()
-  return upper.endsWith('DEPARTMENT') ? upper : `${upper} DEPARTMENT`
+  return upper === 'ALL DEPARTMENTS' || upper.endsWith('DEPARTMENT') ? upper : `${upper} DEPARTMENT`
 })
 
 function parseQuery(query = {}) {
@@ -268,6 +270,7 @@ async function loadAuxiliaryOptions() {
     const [statsResult, zonesResult] = await Promise.allSettled([fetchStats(), fetchZones()])
 
     if (statsResult.status === 'fulfilled' && statsResult.value) {
+      scopeName.value = statsResult.value.department?.name || ''
       if (statsResult.value.by_category) {
         categories.value = statsResult.value.by_category
           .map((c) => (typeof c === 'string' ? c : c?.category))
@@ -314,7 +317,7 @@ onMounted(() => {
       <div class="ns-header-left">
         <p v-if="eyebrow" class="ns-eyebrow">{{ eyebrow }}</p>
         <h1 class="ns-page-title">Complaints</h1>
-        <p class="ns-page-subtitle">Search, filter and review every complaint in your department.</p>
+        <p class="ns-page-subtitle">Search, filter and review complaints across your managed departments.</p>
         <p class="ns-header-count visually-hidden">{{ subtitle }}</p>
       </div>
 
@@ -401,7 +404,7 @@ onMounted(() => {
       <div v-else-if="complaints.length === 0" class="ns-state-card">
         <EmptyState
           title="No complaints yet"
-          message="Complaints for your department will appear here."
+          message="Submitted complaints will appear here."
         />
       </div>
 
@@ -426,6 +429,7 @@ onMounted(() => {
           <template #cell-category="{ row }">
             <span class="ns-category-cell">{{ row.category || '—' }}</span>
           </template>
+          <template #cell-department="{ row }">{{ row.department?.name || '—' }}</template>
 
           <template #cell-zone="{ row }">
             <span class="ns-zone-cell">{{ row.zone?.name || '-' }}</span>

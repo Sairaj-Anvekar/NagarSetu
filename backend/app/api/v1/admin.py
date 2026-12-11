@@ -7,6 +7,7 @@ from fastapi.exceptions import RequestValidationError
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_admin, get_db
+from app.core.admin_scope import admin_department
 from app.core.categories import category_names
 from app.models import Admin
 from app.schemas.admin import (
@@ -41,7 +42,7 @@ def eligible_workers(
     db: Annotated[Session, Depends(get_db)],
 ):
     try:
-        return admin_assignment_service.eligible_workers(db, admin.department_id, complaint_id)
+        return admin_assignment_service.eligible_workers(db, admin_department(admin), complaint_id)
     except admin_complaint_service.ComplaintNotFound as exc:
         raise HTTPException(404, "Complaint not found") from exc
 
@@ -57,7 +58,9 @@ def assign_worker(
         admin_assignment_service.assign(
             db, admin, complaint_id, body.worker_id, body.expected_worker_id
         )
-        result = admin_complaint_service.get_complaint_detail(db, admin.department_id, complaint_id)
+        result = admin_complaint_service.get_complaint_detail(
+            db, admin_department(admin), complaint_id
+        )
         db.commit()
         return result
     except admin_complaint_service.ComplaintNotFound as exc:
@@ -76,7 +79,7 @@ def get_stats(
     admin: Annotated[Admin, Depends(get_current_admin)],
     db: Annotated[Session, Depends(get_db)],
 ) -> StatsOut:
-    return admin_stats_service.get_stats(db, admin.department_id)
+    return admin_stats_service.get_stats(db, admin_department(admin))
 
 
 @router.get("/trends", response_model=list[TrendPoint])
@@ -85,7 +88,7 @@ def get_trends(
     db: Annotated[Session, Depends(get_db)],
     days: int = Query(14, ge=1, le=90),
 ) -> list[TrendPoint]:
-    return admin_stats_service.get_trends(db, admin.department_id, days)
+    return admin_stats_service.get_trends(db, admin_department(admin), days)
 
 
 @router.get("/hotspots", response_model=list[HotspotCell])
@@ -106,7 +109,7 @@ def get_hotspots(
             ]
         )
     return admin_stats_service.get_hotspots(
-        db, admin.department_id, days=days, category=category
+        db, admin_department(admin), days=days, category=category
     )
 
 
@@ -116,6 +119,7 @@ def list_complaints(
     db: Annotated[Session, Depends(get_db)],
     status: Literal["Submitted", "In-Progress", "Completed"] | None = None,
     category: str | None = None,
+    department_id: int | None = None,
     zone_id: int | None = None,
     overdue: bool | None = None,
     unassigned: bool | None = None,
@@ -136,13 +140,14 @@ def list_complaints(
     filters = ComplaintFilters(
         status=status,
         category=category,
+        department_id=department_id,
         zone_id=zone_id,
         overdue=overdue,
         unassigned=unassigned,
         q=q,
     )
     items, total = admin_complaint_service.list_complaints(
-        db, admin.department_id, filters, page=page, page_size=page_size
+        db, admin_department(admin), filters, page=page, page_size=page_size
     )
     return Page[AdminComplaintItem](
         items=items, total=total, page=page, page_size=page_size
@@ -155,6 +160,7 @@ def export_complaints(
     db: Annotated[Session, Depends(get_db)],
     status: Literal["Submitted", "In-Progress", "Completed"] | None = None,
     category: str | None = None,
+    department_id: int | None = None,
     zone_id: int | None = None,
     overdue: bool | None = None,
     unassigned: bool | None = None,
@@ -173,12 +179,13 @@ def export_complaints(
     filters = ComplaintFilters(
         status=status,
         category=category,
+        department_id=department_id,
         zone_id=zone_id,
         overdue=overdue,
         unassigned=unassigned,
         q=q,
     )
-    rows = admin_complaint_service.export_rows(db, admin.department_id, filters)
+    rows = admin_complaint_service.export_rows(db, admin_department(admin), filters)
     csv_bytes = admin_complaint_service.build_csv(rows)
     now_ist = datetime.now(UTC).astimezone(IST)
     filename = f"complaints-{now_ist.strftime('%Y%m%d')}.csv"
@@ -197,7 +204,7 @@ def get_complaint_detail(
 ) -> AdminComplaintDetail:
     try:
         return admin_complaint_service.get_complaint_detail(
-            db, admin.department_id, complaint_id
+            db, admin_department(admin), complaint_id
         )
     except admin_complaint_service.ComplaintNotFound as exc:
         raise HTTPException(
@@ -215,7 +222,7 @@ def list_triage(
     page_size: int = Query(20, ge=1, le=100),
 ) -> Page[TriageItemOut]:
     items, total = admin_triage_service.list_triage(
-        db, admin.department_id, status=status, page=page, page_size=page_size
+        db, admin_department(admin), status=status, page=page, page_size=page_size
     )
     return Page[TriageItemOut](
         items=items, total=total, page=page, page_size=page_size

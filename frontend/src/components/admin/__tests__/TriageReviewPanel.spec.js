@@ -88,7 +88,7 @@ describe('TriageReviewPanel', () => {
 
     expect(wrapper.find('[data-test="pending-actions"]').exists()).toBe(true)
     expect(wrapper.get('[data-test="move-note"]').text()).toContain(
-      'Choosing a category from another department moves this complaint to that team.',
+      'Choosing a category from another department routes this complaint to that team.',
     )
 
     const confirmBtn = wrapper.get('[data-test="confirm-btn"]')

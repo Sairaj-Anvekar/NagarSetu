@@ -4,6 +4,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core.admin_scope import admin_department, department_filter
 from app.core.categories import get_category
 from app.models import Complaint, ComplaintAssignment, Department, TriageQueue, Zone
 from app.models.constants import ActorType, LogEvent
@@ -23,7 +24,7 @@ class TriageConflict(Exception):
 
 def list_triage(
     db: Session,
-    department_id: int,
+    department_id: int | None,
     status: str = "pending",
     page: int = 1,
     page_size: int = 20,
@@ -35,7 +36,7 @@ def list_triage(
         select(func.count(TriageQueue.id))
         .join(Complaint, TriageQueue.complaint_id == Complaint.id)
         .where(
-            Complaint.department_id == department_id,
+            department_filter(Complaint.department_id, department_id),
             TriageQueue.status == status,
         )
     )
@@ -46,7 +47,7 @@ def list_triage(
         .join(Complaint, TriageQueue.complaint_id == Complaint.id)
         .outerjoin(Zone, Complaint.zone_id == Zone.id)
         .where(
-            Complaint.department_id == department_id,
+            department_filter(Complaint.department_id, department_id),
             TriageQueue.status == status,
         )
     )
@@ -106,7 +107,7 @@ def review_triage(
         raise TriageNotFound("Triage case not found")
 
     triage, complaint = row
-    if complaint.department_id != admin.department_id:
+    if (admin_department(admin) is not None and complaint.department_id != admin_department(admin)):
         raise TriageNotFound("Triage case not found")
 
     info = get_category(category)

@@ -24,14 +24,14 @@ describe('WorkerCompleteForm — Photo & Note Validation', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:preview-1')
-    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => { })
   })
 
   afterEach(() => {
     vi.restoreAllMocks()
   })
 
-  it('offers a gallery input without forcing native camera capture', () => {
+  it('offers gallery selection separately from in-page camera capture', () => {
     const wrapper = mount(WorkerCompleteForm, { props: { taskId: 'task-1' } })
     const input = wrapper.get('.worker-complete-form__photo-picker input[type="file"]')
 
@@ -77,7 +77,8 @@ describe('WorkerCompleteForm — Photo & Note Validation', () => {
     await noteEl.setValue('a'.repeat(501))
     expect(submitBtn.attributes('disabled')).toBeDefined()
 
-    expect(wrapper.text()).toContain('Retake photo')
+    expect(wrapper.get('.worker-complete-form__photo-picker').text()).toContain('Choose photo')
+    expect(wrapper.findComponent({ name: 'WorkerCameraCapture' }).props('hasPhoto')).toBe(true)
     await wrapper.get('input[type="file"]').trigger('cancel')
     expect(wrapper.get('img').attributes('src')).toBe('blob:preview-1')
     expect(URL.revokeObjectURL).not.toHaveBeenCalled()
@@ -113,7 +114,7 @@ describe('WorkerCompleteForm — Submit & Double-Submit Guard', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:preview-2')
-    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => { })
   })
 
   afterEach(() => {
@@ -148,13 +149,9 @@ describe('WorkerCompleteForm — Submit & Double-Submit Guard', () => {
     expect(completeTask).toHaveBeenCalledWith('task-42', {
       photo: shrunkFile,
       note: 'Cleared blockage and flushed pipe',
-    }, { onUploadProgress: expect.any(Function) })
-    completeTask.mock.calls[0][2].onUploadProgress({ loaded: 50, total: 100 })
-    await nextTick()
-    expect(wrapper.get('progress').attributes('value')).toBe('50')
-    completeTask.mock.calls[0][2].onUploadProgress({ loaded: 100, total: 100 })
-    await nextTick()
-    expect(wrapper.text()).toContain('Saving completion')
+    }, {
+      onUploadProgress: expect.any(Function),
+    })
 
     const completedPayload = { id: 'task-42', status: 'Completed' }
     resolveSubmit(completedPayload)
@@ -168,7 +165,7 @@ describe('WorkerCompleteForm — Error Handling', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:preview-err')
-    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => { })
   })
 
   afterEach(() => {

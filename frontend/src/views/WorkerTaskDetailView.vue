@@ -54,9 +54,7 @@ const directionsUrl = computed(() =>
   buildDirectionsUrl(task.value?.latitude, task.value?.longitude),
 )
 const canStart = computed(() => task.value?.status === 'Submitted')
-const canDefer = computed(
-  () => task.value?.status === 'Submitted' || task.value?.status === 'In-Progress',
-)
+const canDefer = computed(() => task.value?.status === 'In-Progress')
 const canComplete = computed(() => task.value?.status === 'In-Progress')
 const isCompleted = computed(() => task.value?.status === 'Completed')
 const trimmedReason = computed(() => deferReason.value.trim())
@@ -218,6 +216,7 @@ async function handleStartWork() {
 }
 
 function openDeferForm() {
+  if (!canDefer.value) return
   showDeferForm.value = true
   deferReason.value = ''
   reasonError.value = ''
@@ -251,7 +250,7 @@ function validateDeferReason() {
 }
 
 async function handleDeferSubmit() {
-  if (!task.value || isDeferring.value) return
+  if (!canDefer.value || !task.value || isDeferring.value) return
   if (!validateDeferReason()) return
 
   isDeferring.value = true
@@ -382,8 +381,17 @@ onBeforeUnmount(() => {
           <h2 id="section-location" class="worker-detail-card-title">Location</h2>
           <p v-if="workerZone" class="worker-detail-location-zone">{{ workerZone }}</p>
           <div class="worker-detail-directions">
+            <button
+              v-if="directionsUrl && canStart"
+              type="button"
+              class="btn btn-outline-secondary worker-detail-action-btn d-inline-flex align-items-center justify-content-center gap-2 w-100"
+              disabled
+            >
+              <AppIcon name="map-pin" :size="18" />
+              <span>Get directions</span>
+            </button>
             <a
-              v-if="directionsUrl"
+              v-else-if="directionsUrl"
               :href="directionsUrl"
               target="_blank"
               rel="noopener noreferrer"
@@ -450,6 +458,9 @@ onBeforeUnmount(() => {
       <div v-if="!isCompleted && (canStart || canDefer)"
         :class="canStart ? 'worker-detail-sticky-bar' : 'worker-detail-defer-actions'">
         <div class="worker-detail-sticky-bar__inner">
+          <p v-if="canStart" class="worker-detail-lock-hint mb-0 text-center">
+            Read-only until started. Start this task to unlock actions.
+          </p>
           <button
             v-if="canStart"
             type="button"
@@ -458,14 +469,14 @@ onBeforeUnmount(() => {
             @click="handleStartWork"
           >
             <LoadingSpinner v-if="isStarting" size="sm" label="Starting task" />
-            <span>{{ isStarting ? 'Starting task...' : 'Start task' }}</span>
+            <span>{{ isStarting ? 'Starting task...' : 'Start This Task' }}</span>
           </button>
 
           <button
-            v-if="canDefer && !showDeferForm"
+            v-if="(canStart || canDefer) && !showDeferForm"
             type="button"
             class="btn worker-detail-secondary-btn w-100"
-            :disabled="isStarting"
+            :disabled="!canDefer || isStarting"
             @click="openDeferForm"
           >
             I can't do this today
@@ -726,5 +737,15 @@ onBeforeUnmount(() => {
 .worker-detail-secondary-btn:hover:not(:disabled) {
   color: var(--ns-ink);
   background: rgba(14, 34, 51, 0.04);
+}
+
+.worker-detail-secondary-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.worker-detail-lock-hint {
+  font-size: 0.8125rem;
+  color: #5B6B7A;
 }
 </style>

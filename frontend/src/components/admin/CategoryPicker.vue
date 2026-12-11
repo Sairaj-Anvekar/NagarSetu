@@ -1,4 +1,5 @@
 <script setup>
+import { computed } from 'vue'
 import {
   ADMIN_DEPARTMENT,
   TRIAGE_CATEGORIES,
@@ -25,6 +26,10 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['update:modelValue'])
+
+const isCentralAdmin = computed(
+  () => (props.adminDepartment || '').trim().toLowerCase() === 'all departments',
+)
 
 function handleSelect(category) {
   if (props.disabled) return
@@ -66,7 +71,7 @@ function handleSelect(category) {
         <span class="ns-category-option__dept">{{ item.department }}</span>
       </div>
 
-      <div class="ns-category-option__badge-wrap">
+      <div v-if="!isCentralAdmin" class="ns-category-option__badge-wrap">
         <span
           v-if="!isTeamMove(item.category, adminDepartment)"
           class="ns-team-chip ns-team-chip--own"

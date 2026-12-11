@@ -309,3 +309,20 @@ def test_patch_defer(client, monkeypatch):
     assert resp.json() == {"detail": "Task not found"}
     assert fake_session.commit_called is False
     assert fake_session.rollback_called is True
+
+    # 409 TaskConflict (e.g., task not started yet)
+    fake_session = FakeSession()
+    app.dependency_overrides[get_db] = lambda: fake_session
+
+    def raise_conflict(db, worker, complaint_id, reason):
+        raise task_service.TaskConflict("Task must be started before it can be deferred")
+
+    monkeypatch.setattr(task_service, "defer_task", raise_conflict)
+    resp = client.patch(
+        f"/api/v1/complaints/{SAMPLE_UUID}/defer",
+        json={"reason": "Road is blocked by ongoing sewer work"},
+    )
+    assert resp.status_code == 409
+    assert resp.json() == {"detail": "Task must be started before it can be deferred"}
+    assert fake_session.commit_called is False
+    assert fake_session.rollback_called is True

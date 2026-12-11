@@ -74,6 +74,8 @@ def build_token_response(user: Any, role: str) -> TokenResponse:
         dept = getattr(user, "department", None)
         if dept is not None:
             department_out = RefOut(id=str(dept.id), name=dept.name)
+        if getattr(user, "is_central", False) is True:
+            department_out = RefOut(id="all", name="All departments")
         zone_out = None
     elif role == "worker":
         name = getattr(user, "name", "")

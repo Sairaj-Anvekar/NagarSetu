@@ -52,6 +52,7 @@ export function isTeamMove(category, adminDepartment = ADMIN_DEPARTMENT) {
   const dept = getCategoryDepartment(category)
   if (!dept) return false
   const adminDeptNorm = (adminDepartment || '').trim().toLowerCase()
+  if (adminDeptNorm === 'all departments') return false
   const categoryDeptNorm = dept.trim().toLowerCase()
   return adminDeptNorm !== categoryDeptNorm
 }

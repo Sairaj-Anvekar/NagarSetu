@@ -202,13 +202,12 @@ describe('workersApi createWorker', () => {
     localStorage.clear()
   })
 
-  it('resolves a normalized worker with is_active true when created by admin', async () => {
+  it('resolves a normalized worker with is_active true when created by admin with a generated PIN', async () => {
     saveAuth({ token: 'mock-token-admin-1', role: 'admin', user: null })
 
     const worker = await createWorker({
       name: 'Pooja Kulkarni',
       phone: '9822212345',
-      pin: '7788',
       department_id: 'd1',
       zone_id: 'z1',
     })
@@ -216,7 +215,7 @@ describe('workersApi createWorker', () => {
     expect(worker).toEqual({
       id: '109',
       name: 'Pooja Kulkarni',
-      phone: '+919822212345',
+      phone: '+919822212345', generated_pin: expect.stringMatching(/^\d{4}$/),
       department: 'Solid Waste Management',
       zone: 'Zone A',
       is_active: true,
@@ -230,7 +229,6 @@ describe('workersApi createWorker', () => {
       createWorker({
         name: 'Duplicate Worker',
         phone: '9876543210',
-        pin: '1234',
         department_id: 'd1',
         zone_id: 'z1',
       }),
@@ -246,7 +244,6 @@ describe('workersApi createWorker', () => {
       await createWorker({
         name: ' ',
         phone: '123',
-        pin: '12',
         department_id: 'd99',
         zone_id: 'z99',
       })
@@ -257,7 +254,6 @@ describe('workersApi createWorker', () => {
       expect(fieldErrors).toEqual({
         name: 'Name must be at least 2 characters',
         phone: 'Enter a valid phone number',
-        pin: 'PIN must be exactly 4 digits',
         department_id: 'Choose a department',
         zone_id: 'Choose a zone',
       })
@@ -271,7 +267,6 @@ describe('workersApi createWorker', () => {
       createWorker({
         name: 'Unauthorized Attempt',
         phone: '9822299999',
-        pin: '9999',
         department_id: 'd1',
         zone_id: 'z1',
       }),
@@ -306,11 +301,11 @@ describe('workersApi createWorker', () => {
       await createWorker({
         name: '   Sunil Gavaskar   ',
         phone: ' +91 98 1234 5678 ',
-        pin: '1234',
         department_id: 'd1',
         zone_id: 'z1',
       })
 
+      expect(recordedData).not.toHaveProperty('pin')
       expect(recordedData.name).toBe('Sunil Gavaskar')
       expect(recordedData.phone).toBe('+919812345678')
     } finally {

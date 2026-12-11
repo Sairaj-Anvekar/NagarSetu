@@ -523,6 +523,7 @@ describe('normalizeAdminComplaintListItem', () => {
       id: 'item-1',
       tracking_code: 'SAN-20261120-001',
       category: 'Garbage Dump',
+      department: null,
       status: 'Completed',
       priority: 'high',
       zone: { id: '1', name: 'Zone A' },
