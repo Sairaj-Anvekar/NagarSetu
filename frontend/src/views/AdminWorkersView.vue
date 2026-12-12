@@ -143,7 +143,9 @@ async function loadWorkers() {
       fetchWorkers(),
       fetchStats()
         .then((res) => {
-          if (res?.unassigned_by_zone && Array.isArray(res.unassigned_by_zone)) {
+          if (Array.isArray(res?.unassigned_by_department_zone)) {
+            unassignedZoneStats.value = res.unassigned_by_department_zone
+          } else if (res?.unassigned_by_zone && Array.isArray(res.unassigned_by_zone)) {
             unassignedZoneStats.value = res.unassigned_by_zone
           } else {
             unassignedZoneStats.value = null

@@ -594,7 +594,7 @@ describe('AdminWorkersView - Actions, Errors & Lifecycle', () => {
     const banner = wrapper.find('.ns-zone-gap-banner')
     expect(banner.exists()).toBe(true)
     expect(banner.text()).toContain(
-      'Zone D has no active Sanitation worker. 3 complaints in this zone.',
+      'Zone D has no active worker. 3 complaints in this zone.',
     )
   })
 
@@ -633,7 +633,7 @@ describe('AdminWorkersView - Actions, Errors & Lifecycle', () => {
     const banner = wrapper.find('.ns-zone-gap-banner')
     expect(banner.exists()).toBe(true)
     expect(banner.text()).toContain(
-      'Zone D has no active Sanitation worker. 3 unassigned complaints in this zone.',
+      'Zone D has no active worker. 3 unassigned complaints in this zone.',
     )
   })
 

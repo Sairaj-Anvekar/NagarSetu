@@ -23,7 +23,9 @@ const selectedPeriod = ref('week')
 
 let requestId = 0
 let isMounted = false
-useLiveRefresh(loadFirstPage, { busy: () => isLoading.value || isLoadingMore.value || currentPage.value > 1 })
+useLiveRefresh(() => loadFirstPage({ preservePages: true }), {
+  busy: () => isLoading.value || isLoadingMore.value,
+})
 
 const thisWeekCount = computed(() => countThisWeek(items.value))
 
@@ -33,7 +35,8 @@ const taskGroups = computed(() => groupCompletedByDay(periodFilteredTasks.value)
 
 const hasMore = computed(() => total.value > items.value.length)
 
-async function loadFirstPage() {
+async function loadFirstPage({ preservePages = false } = {}) {
+  const pagesToRefresh = preservePages ? currentPage.value : 1
   const currentRequestId = ++requestId
   isLoading.value = true
   isLoadingMore.value = false
@@ -43,10 +46,20 @@ async function loadFirstPage() {
   try {
     const data = await fetchMyHistory({ page: 1 })
     if (!isMounted || currentRequestId !== requestId) return
-
-    items.value = data.items
-    total.value = data.total
-    currentPage.value = data.page
+    const refreshed = new Map(data.items.map(item => [item.id, item]))
+    let lastPage = data.page
+    let refreshedTotal = data.total
+    for (let page = 2; page <= pagesToRefresh && refreshed.size < refreshedTotal; page++) {
+      const next = await fetchMyHistory({ page })
+      if (!isMounted || currentRequestId !== requestId) return
+      for (const item of next.items) refreshed.set(item.id, item)
+      refreshedTotal = next.total
+      lastPage = next.page
+      if (next.items.length === 0) break
+    }
+    items.value = [...refreshed.values()]
+    total.value = refreshedTotal
+    currentPage.value = lastPage
     hasLoaded.value = true
   } catch (err) {
     if (!isMounted || currentRequestId !== requestId) return
