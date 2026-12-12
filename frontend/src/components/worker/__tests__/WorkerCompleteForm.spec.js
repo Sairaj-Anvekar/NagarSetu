@@ -21,6 +21,25 @@ async function selectFile(wrapper, file) {
 }
 
 describe('WorkerCompleteForm — Photo & Note Validation', () => {
+  it.each(['decode', 'type', 'size'])('keeps the original photo on replacement failure: %s', async (failure) => {
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:original')
+    const original = new File(['valid'], 'original.jpg', { type: 'image/jpeg' })
+    shrinkImage.mockResolvedValueOnce(original)
+    const wrapper = mount(WorkerCompleteForm, { props: { taskId: 'task-1' } })
+    await selectFile(wrapper, original)
+    await wrapper.get('#complete-note').setValue('Finished clearing the site.')
+    if (failure === 'decode') shrinkImage.mockRejectedValueOnce(new Error('Unreadable photo'))
+    if (failure === 'size') shrinkImage.mockResolvedValueOnce(
+      new File([new Uint8Array(8 * 1024 * 1024 + 1)], 'large.jpg', { type: 'image/jpeg' }),
+    )
+    await selectFile(wrapper, new File(['bad'], 'replacement', {
+      type: failure === 'type' ? 'text/plain' : 'image/jpeg',
+    }))
+    expect(wrapper.get('img').attributes('src')).toBe('blob:original')
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled()
+    expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeUndefined()
+    wrapper.unmount()
+  })
   beforeEach(() => {
     vi.clearAllMocks()
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:preview-1')

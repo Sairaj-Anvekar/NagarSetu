@@ -120,6 +120,13 @@ export function normalizeStats(raw) {
     normalized.unassigned_by_zone = unassignedByZone
   }
 
+  if (Array.isArray(raw.unassigned_by_department_zone)) {
+    normalized.unassigned_by_department_zone = raw.unassigned_by_department_zone.map(item => ({
+      zone: item.zone,
+      department: item.department,
+      count: Number(item.count) || 0,
+    }))
+  }
   return normalized
 }
 

@@ -59,6 +59,25 @@ const mockHistoryItems = [
   },
 ]
 
+it('refreshes all loaded history pages on resume without collapsing the list', async () => {
+  vi.clearAllMocks()
+  fetchMyHistory.mockResolvedValueOnce({ items: [mockHistoryItems[0]], total: 2, page: 1 })
+    .mockResolvedValueOnce({ items: [mockHistoryItems[1]], total: 2, page: 2 })
+  const wrapper = mount(WorkerHistoryView)
+  await flushPromises()
+  await wrapper.vm.loadMore()
+  await flushPromises()
+  const newest = { ...mockHistoryItems[0], id: 'new', tracking_code: 'NEW-COMPLETION' }
+  fetchMyHistory.mockResolvedValueOnce({ items: [newest, mockHistoryItems[0]], total: 3, page: 1 })
+    .mockResolvedValueOnce({ items: [mockHistoryItems[1]], total: 3, page: 2 })
+  window.dispatchEvent(new Event('online'))
+  await flushPromises()
+  expect(fetchMyHistory).toHaveBeenLastCalledWith({ page: 2 })
+  expect(wrapper.findAll('.worker-history-card')).toHaveLength(3)
+  expect(wrapper.text()).toContain('NEW-COMPLETION')
+  wrapper.unmount()
+})
+
 describe('WorkerHistoryView - Basic States, Header, Error/Retry and Groups', () => {
   beforeEach(() => {
     vi.clearAllMocks()

@@ -11,6 +11,7 @@ from app.core.config import get_settings
 from app.models import Complaint, ComplaintAssignment, Department, TriageQueue, Zone
 from app.schemas.admin import (
     CategoryCount,
+    DepartmentZoneCount,
     HotspotCell,
     StatsOut,
     StatsTotals,
@@ -118,6 +119,8 @@ def get_stats(
         ZoneCount(zone=name, count=cnt) for name, cnt in unassigned_zone_rows
     ]
 
+    unassigned_by_department_zone = get_unassigned_department_zones(db, department_id)
+
     pending_triage = (
         db.scalar(
             select(func.count(TriageQueue.id))
@@ -136,8 +139,30 @@ def get_stats(
         by_category=by_category,
         by_zone=by_zone,
         unassigned_by_zone=unassigned_by_zone,
+        unassigned_by_department_zone=unassigned_by_department_zone,
         pending_triage=pending_triage,
     )
+
+
+def get_unassigned_department_zones(db: Session, department_id: int | None):
+    active_assignment = select(ComplaintAssignment.id).where(
+        ComplaintAssignment.complaint_id == Complaint.id,
+        ComplaintAssignment.is_active.is_(True),
+    ).exists()
+    rows = db.execute(
+        select(Zone.name, Department.name, func.count(Complaint.id))
+        .select_from(Complaint)
+        .join(Zone, Zone.id == Complaint.zone_id)
+        .join(Department, Department.id == Complaint.department_id)
+        .where(
+            department_filter(Complaint.department_id, department_id),
+            Complaint.status != "Completed",
+            ~active_assignment,
+        )
+        .group_by(Zone.name, Department.name)
+        .order_by(Zone.name, Department.name)
+    ).all()
+    return [DepartmentZoneCount(zone=z, department=d, count=n) for z, d, n in rows]
 
 
 def get_trends(

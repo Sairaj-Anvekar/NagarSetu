@@ -58,7 +58,7 @@ export function computeZoneCoverage(workers = [], zones = DEFAULT_ZONES) {
 }
 
 /**
- * Identifies zones that have complaints waiting but no active Sanitation worker.
+ * Identifies missing worker coverage for each reported department and zone.
  *
  * @param {Array<object>} workers
  * @param {Array<{ zone: string, count: number }>} [zoneStats=[]]
@@ -73,6 +73,18 @@ export function findZoneGaps(
 ) {
   if (!Array.isArray(zoneStats) || zoneStats.length === 0) {
     return []
+  }
+
+  if (zoneStats.some(stat => typeof stat.department === 'string' && stat.department)) {
+    return zoneStats.filter(stat => stat.count > 0 && !workers.some(worker =>
+      worker.is_active &&
+      normalizeZoneName(worker.zone) === normalizeZoneName(stat.zone) &&
+      normalizeZoneName(worker.department) === stat.department,
+    )).map(stat => ({
+      zone: normalizeZoneName(stat.zone),
+      complaintCount: stat.count,
+      message: `${normalizeZoneName(stat.zone)} has no active ${stat.department} worker. ${stat.count} unassigned ${stat.count === 1 ? 'complaint' : 'complaints'} in this department.`,
+    }))
   }
 
   const coverage = computeZoneCoverage(workers, zones)
@@ -94,7 +106,7 @@ export function findZoneGaps(
         gaps.push({
           zone: item.zone,
           complaintCount,
-          message: `${item.zone} has no active Sanitation worker. ${complaintCount}${descriptor} ${noun} in this zone.`,
+          message: `${item.zone} has no active worker. ${complaintCount}${descriptor} ${noun} in this zone.`,
         })
       }
     }

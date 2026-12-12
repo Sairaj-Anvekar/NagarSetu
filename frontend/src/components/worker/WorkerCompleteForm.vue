@@ -80,16 +80,6 @@ function revokePreviewUrl() {
   }
 }
 
-function clearPhoto() {
-  photoRequestId += 1
-  isPreparingPhoto.value = false
-  preparedPhoto.value = null
-  revokePreviewUrl()
-  if (fileInputRef.value) {
-    fileInputRef.value.value = ''
-  }
-}
-
 async function onFileChange(event) {
   const file = event?.target?.files?.[0]
   await preparePhoto(file)
@@ -97,20 +87,18 @@ async function onFileChange(event) {
 
 async function preparePhoto(file) {
   if (!file) return
+  const currentPhotoRequestId = ++photoRequestId
+  isPreparingPhoto.value = false
 
   photoError.value = ''
   submitError.value = ''
   conflictMessage.value = ''
 
   if (!ALLOWED_PHOTO_TYPES.includes(file.type)) {
-    clearPhoto()
     photoError.value = 'Please choose a JPG, PNG or WebP photo.'
     return
   }
 
-  const currentPhotoRequestId = ++photoRequestId
-  preparedPhoto.value = null
-  revokePreviewUrl()
   isPreparingPhoto.value = true
 
   try {
@@ -118,17 +106,17 @@ async function preparePhoto(file) {
     if (!isMounted || currentPhotoRequestId !== photoRequestId) return
 
     if (shrunk.size > MAX_PHOTO_BYTES) {
-      clearPhoto()
       photoError.value = 'This photo is too large. Please retake it.'
       return
     }
 
+    const nextPreviewUrl = URL.createObjectURL(shrunk)
+    revokePreviewUrl()
     preparedPhoto.value = shrunk
-    previewUrl.value = URL.createObjectURL(shrunk)
+    previewUrl.value = nextPreviewUrl
   } catch (err) {
     if (!isMounted || currentPhotoRequestId !== photoRequestId) return
 
-    clearPhoto()
     photoError.value = err?.message || 'Could not read this photo. Please choose another.'
   } finally {
     if (isMounted && currentPhotoRequestId === photoRequestId) {

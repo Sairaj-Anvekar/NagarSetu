@@ -4,6 +4,26 @@ import { installMockApi, uninstallMockApi } from '../mock'
 import { saveAuth } from '../../utils/authStorage'
 import { fetchMyHistory, fetchMyTasks } from '../workerApi'
 
+it('fetches tasks beyond the first 50 and deduplicates overlapping pages', async () => {
+  const previous = http.defaults.adapter
+  const pages = []
+  http.defaults.adapter = async config => {
+    const page = config.params?.page || 1
+    pages.push(page)
+    return { status: 200, statusText: 'OK', headers: {}, config, data: {
+      items: page === 1 ? Array.from({ length: 50 }, (_, id) => ({ id: String(id) }))
+        : [{ id: '49' }, { id: '50' }],
+      total: 51, page, page_size: 50,
+    } }
+  }
+  try {
+    const result = await fetchMyTasks()
+    expect(pages).toEqual([1, 2])
+    expect(result.items).toHaveLength(51)
+    expect(result.items.at(-1).id).toBe('50')
+  } finally { http.defaults.adapter = previous }
+})
+
 describe('workerApi - fetchMyTasks authentication and success', () => {
   beforeEach(() => {
     localStorage.clear()

@@ -8,6 +8,15 @@ import {
 } from '../workerZones'
 
 describe('workerZones util', () => {
+  it('does not count workers from another department as coverage', () => {
+    const workers = [{ zone: 'Zone C', department: 'Electrical Department', is_active: true }]
+    const stats = [{ zone: 'Zone C', department: 'Sanitation', count: 5 }]
+    expect(findZoneGaps(workers, stats)[0].message).toContain('no active Sanitation worker')
+    workers.push({ zone: 'Zone C', department: 'Sanitation', is_active: false })
+    expect(findZoneGaps(workers, stats)).toHaveLength(1)
+    workers[1].is_active = true
+    expect(findZoneGaps(workers, stats)).toEqual([])
+  })
   const sampleWorkers = [
     { id: '101', name: 'Ravi Patil', zone: 'Zone A', is_active: true },
     { id: '102', name: 'Anita Sharma', zone: 'Zone B', is_active: true },
@@ -98,7 +107,7 @@ describe('workerZones util', () => {
       expect(gaps[0]).toEqual({
         zone: 'Zone D',
         complaintCount: 3,
-        message: 'Zone D has no active Sanitation worker. 3 complaints in this zone.',
+        message: 'Zone D has no active worker. 3 complaints in this zone.',
       })
     })
 
@@ -106,7 +115,7 @@ describe('workerZones util', () => {
       const singleComplaintStats = [{ zone: 'Zone D', count: 1 }]
       const gaps = findZoneGaps(sampleWorkers, singleComplaintStats)
       expect(gaps[0].message).toBe(
-        'Zone D has no active Sanitation worker. 1 complaint in this zone.',
+        'Zone D has no active worker. 1 complaint in this zone.',
       )
     })
 
@@ -135,7 +144,7 @@ describe('workerZones util', () => {
       expect(getPrimaryZoneGap(sampleWorkers, zoneStats)).toEqual({
         zone: 'Zone D',
         complaintCount: 3,
-        message: 'Zone D has no active Sanitation worker. 3 complaints in this zone.',
+        message: 'Zone D has no active worker. 3 complaints in this zone.',
       })
 
       expect(getPrimaryZoneGap(sampleWorkers, [])).toBeNull()
@@ -144,7 +153,7 @@ describe('workerZones util', () => {
     it('formats unassigned descriptor when isUnassigned is true', () => {
       const gaps = findZoneGaps(sampleWorkers, zoneStats, DEFAULT_ZONES, { isUnassigned: true })
       expect(gaps[0].message).toBe(
-        'Zone D has no active Sanitation worker. 3 unassigned complaints in this zone.',
+        'Zone D has no active worker. 3 unassigned complaints in this zone.',
       )
 
       const singleStats = [{ zone: 'Zone D', count: 1 }]
@@ -152,7 +161,7 @@ describe('workerZones util', () => {
         isUnassigned: true,
       })
       expect(singleGap.message).toBe(
-        'Zone D has no active Sanitation worker. 1 unassigned complaint in this zone.',
+        'Zone D has no active worker. 1 unassigned complaint in this zone.',
       )
     })
   })

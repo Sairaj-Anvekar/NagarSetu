@@ -37,12 +37,17 @@ class ZoneCount(BaseModel):
     count: int
 
 
+class DepartmentZoneCount(ZoneCount):
+    department: str
+
+
 class StatsOut(BaseModel):
     department: RefOut
     totals: StatsTotals
     by_category: list[CategoryCount]
     by_zone: list[ZoneCount]
     unassigned_by_zone: list[ZoneCount] = []
+    unassigned_by_department_zone: list[DepartmentZoneCount] = []
     pending_triage: int
 
 

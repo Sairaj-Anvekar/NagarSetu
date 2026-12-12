@@ -14,6 +14,14 @@ import {
 } from '../adminApi'
 
 describe('normalizeStats', () => {
+  it('preserves department and zone coverage counts for staffing warnings', () => {
+    const result = normalizeStats({
+      unassigned_by_department_zone: [{ zone: 'Zone C', department: 'Sanitation', count: 5 }],
+    })
+    expect(result.unassigned_by_department_zone).toEqual([
+      { zone: 'Zone C', department: 'Sanitation', count: 5 },
+    ])
+  })
   it('normalizes a complete stats payload', () => {
     const raw = {
       department: { id: 1, name: 'Solid Waste Management' },
