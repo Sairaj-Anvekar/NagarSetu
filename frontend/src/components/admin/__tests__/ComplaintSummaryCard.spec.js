@@ -25,6 +25,7 @@ describe('ComplaintSummaryCard', () => {
     expect(wrapper.text()).toContain('Deep road crater near roundabout')
     expect(wrapper.text()).toContain('Potholes')
     expect(wrapper.text()).toContain('Zone B')
+    expect(wrapper.get('.ns-location-label').text()).toBe('Zone B')
     expect(wrapper.text()).toContain('Sanitation')
   })
 

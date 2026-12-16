@@ -168,7 +168,7 @@ describe('AdminHotspotsView — loading, error, 403, and empty states', () => {
     const emptyState = wrapper.findComponent(EmptyState)
     expect(emptyState.exists()).toBe(true)
     expect(emptyState.text()).toContain('No hotspots found')
-    expect(emptyState.text()).toContain('No complaint clusters match the selected criteria.')
+    expect(emptyState.text()).toContain('No location has four or more complaints')
   })
 })
 

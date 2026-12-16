@@ -586,8 +586,7 @@ def main() -> None:
         )
         run_check(6, "removed category callbacks leave SUMMARY session unchanged", ok_6)
 
-        # Check 7: location 17.00, 75.50 (outside every zone) -> zone None,
-        # no assignment, gets tracking code
+        # Check 7: out-of-zone locations cannot proceed to submission.
         cid_7 = next_chat_id()
         client_7 = FakeBotClient()
         bot_handler.handle_update(
@@ -610,34 +609,14 @@ def main() -> None:
             make_msg(next_uid(), cid_7, latitude=17.00, longitude=75.50),
             commit=db.flush,
         )
-        summary_buttons_ok_7 = has_summary_actions(client_7.messages[-1])
-        bot_handler.handle_update(
-            db,
-            client_7,
-            make_cb(next_uid(), cid_7, "sub:yes"),
-            commit=db.flush,
-        )
-
-        citizen_7 = db.execute(
-            select(Citizen).where(Citizen.telegram_chat_id == cid_7)
-        ).scalar_one()
-        complaint_7 = db.execute(
-            select(Complaint).where(Complaint.citizen_id == citizen_7.id)
-        ).scalar_one()
-        assign_7 = db.execute(
-            select(ComplaintAssignment).where(
-                ComplaintAssignment.complaint_id == complaint_7.id,
-                ComplaintAssignment.is_active.is_(True),
-            )
-        ).scalars().all()
-
+        draft_7 = session_service.load_session(cid_7)
         ok_7 = (
-            summary_buttons_ok_7
-            and complaint_7.zone_id is None
-            and len(assign_7) == 0
-            and complaint_7.tracking_code in client_7.messages[-1]["text"]
+            client_7.messages[-1]["text"] == bot_messages.MSG_OUTSIDE_SERVICE_AREA
+            and draft_7 is not None
+            and draft_7["state"] == session_service.State.AWAITING_LOCATION
+            and draft_7.get("latitude") is None
         )
-        run_check(7, "outside zones stored with zone None", ok_7)
+        run_check(7, "outside zones prompt for another location", ok_7)
 
         # Check 8: text /cancel -> session gone; photo /cancel -> uploaded object deleted;
         # sub:no button -> session gone

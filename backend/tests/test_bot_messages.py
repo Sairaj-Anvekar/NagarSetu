@@ -49,10 +49,7 @@ def test_message_constants_non_empty_and_v2_wording() -> None:
     assert "📝 <b>New Report</b>  ●○○○" in bot_messages.MSG_NEW_REPORT
     assert "📸 <b>Add a photo?</b>  ●●○○" in bot_messages.MSG_ASK_EVIDENCE
     assert "📍 <b>Where is it?</b>  ●●●○" in bot_messages.MSG_ASK_LOCATION
-    assert (
-        bot_messages.MSG_OUTSIDE_SERVICE_AREA
-        == "🗺 That spot is outside our service area. Please share a location inside Solapur."
-    )
+    assert "not available at this location" in bot_messages.MSG_OUTSIDE_SERVICE_AREA
     assert "🤔 <b>I couldn't match that</b>" in bot_messages.MSG_TEXT_OUT_OF_SCOPE
     assert "for garbage, potholes or waterlogging, please send a photo." in (
         bot_messages.MSG_TEXT_OUT_OF_SCOPE.lower()

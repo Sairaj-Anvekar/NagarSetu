@@ -214,6 +214,7 @@ def fake_client() -> FakeClient:
 
 @pytest.fixture(autouse=True)
 def mock_domain_services(monkeypatch: pytest.MonkeyPatch) -> dict[str, list[Any]]:
+    monkeypatch.setattr(complaint_service, "find_zone_id", lambda db, lat, lng: 1)
     calls: dict[str, list[Any]] = {
         "created_complaints": [],
         "assigned_complaints": [],
@@ -524,7 +525,8 @@ def test_low_confidence_text_reply(
     assert session_service.load_session(123456)["confidence"] == 0.30
     notice = fake_client.sent_messages[-2]
     assert "Message understood" in notice["text"]
-    assert "not fully sure" in notice["text"]
+    assert "Once you submit" in notice["text"]
+    assert session_service.load_session(123456)["needs_review"] is True
     assert notice["reply_markup"] is None
     _assert_message_invariants(fake_client)
 
@@ -664,7 +666,7 @@ def test_location_fallbacks(
     summary1 = fake_client.sent_messages[-1]["text"]
     assert "Location: Zone A" in summary1
 
-    # 2. No zone match -> "Pinned location"
+    # 2. Outside the service area, keep the draft for another location.
     bot_handler.handle_update(fake_db, fake_client, _msg_update(update_id=4, text="/cancel"))
     bot_handler.handle_update(
         fake_db, fake_client, _msg_update(update_id=5, text="Pothole issue on road")
@@ -676,7 +678,12 @@ def test_location_fallbacks(
         fake_db, fake_client, _msg_update(update_id=7, latitude=17.000, longitude=75.000)
     )
     summary2 = fake_client.sent_messages[-1]["text"]
-    assert "Location: Pinned location" in summary2
+    assert summary2 == bot_messages.MSG_OUTSIDE_SERVICE_AREA
+    assert session_service.load_session(123456)["state"] == "AWAITING_LOCATION"
+    bot_handler.handle_update(
+        fake_db, fake_client, _msg_update(update_id=8, latitude=17.684, longitude=75.880)
+    )
+    assert session_service.load_session(123456)["state"] == "SUMMARY"
     _assert_message_invariants(fake_client)
 
 
@@ -981,6 +988,16 @@ def test_full_happy_path_captioned_photo(
     assert len(mock_domain_services["assigned_complaints"]) == 1
     assert fake_db.commit_count == 1
     _assert_message_invariants(fake_client)
+
+
+def test_outside_saved_draft_cannot_submit(
+    fake_db, fake_client, review_draft, mock_domain_services, monkeypatch,
+):
+    monkeypatch.setattr(complaint_service, "find_zone_id", lambda *args: None)
+    bot_handler.handle_update(fake_db, fake_client, _cb_update(callback_data="sub:yes"))
+    assert not mock_domain_services["created_complaints"]
+    assert fake_client.sent_messages[-1]["text"] == bot_messages.MSG_OUTSIDE_SERVICE_AREA
+    assert session_service.load_session(123456)["latitude"] is None
 
 
 def test_submission_without_available_worker(

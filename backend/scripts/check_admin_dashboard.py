@@ -293,8 +293,10 @@ def main() -> None:
             cell_before = find_cell(before_hot, 17.675, 75.865)
             cnt_before = cell_before.count if cell_before else 0
             cell_after = find_cell(after_hot, 17.675, 75.865)
-            assert cell_after is not None
-            assert cell_after.count - cnt_before == 2
+            if cell_before:
+                assert cell_after is not None and cell_after.count == cnt_before + 2
+            else:
+                assert cell_after is None or cell_after.count in (4, 5)
 
             wl_hot = admin_stats_service.get_hotspots(
                 session,

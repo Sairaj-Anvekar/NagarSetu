@@ -35,9 +35,9 @@ def find_zone_id(db: Session, latitude: float, longitude: float) -> int | None:
     stmt = (
         select(Zone.id)
         .where(
-            func.ST_Within(
-                func.ST_SetSRID(func.ST_MakePoint(longitude, latitude), 4326),
+            func.ST_Covers(
                 Zone.boundary,
+                func.ST_SetSRID(func.ST_MakePoint(longitude, latitude), 4326),
             )
         )
         .order_by(Zone.id)

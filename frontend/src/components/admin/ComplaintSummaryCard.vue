@@ -94,7 +94,7 @@ const departmentName = computed(() => {
               <circle cx="12" cy="10" r="3"></circle>
             </svg>
             <span class="ns-location-label fw-medium">
-              {{ complaint.zone?.name ? `Zone ${complaint.zone.name}` : 'Zone location' }}
+              {{ complaint.zone?.name || 'Outside service area' }}
             </span>
           </div>
 
@@ -156,6 +156,13 @@ const departmentName = computed(() => {
   padding: 20px 24px;
 }
 
+.ns-summary-desc-section {
+  padding: 14px 16px;
+  background: #eff9f8;
+  border-left: 4px solid #0b7285;
+  border-radius: 8px;
+}
+
 .ns-section-label {
   font-size: 12px;
   font-weight: 600;
@@ -164,7 +171,9 @@ const departmentName = computed(() => {
 }
 
 .ns-desc-text {
-  font-size: 15px;
+  font-size: 16px;
+  font-weight: 600;
+  white-space: pre-wrap;
   color: #1E293B;
   line-height: 1.6;
 }

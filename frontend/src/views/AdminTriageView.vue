@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { getActivePinia } from 'pinia'
+import { useLiveRefresh } from '../composables/useLiveRefresh'
 import { useAuthStore } from '../stores/auth'
 import { useTriageBadgeStore } from '../stores/triageBadge'
 import { confirmTriageCategory, fetchTriageItems } from '../api/triageApi'
@@ -43,7 +44,13 @@ const eyebrow = computed(() => {
   return upper === 'ALL DEPARTMENTS' || upper.endsWith('DEPARTMENT') ? upper : `${upper} DEPARTMENT`
 })
 
-async function loadTriage() {
+let requestId = 0
+useLiveRefresh(() => loadTriage(true), {
+  busy: () => isLoading.value || isSubmitting.value || activeTab.value !== 'pending',
+})
+
+async function loadTriage(background = false) {
+  const request = ++requestId
   isLoading.value = true
   error.value = ''
 
@@ -54,6 +61,7 @@ async function loadTriage() {
       pageSize: pageSize.value,
     })
 
+    if (request !== requestId || (background && isSubmitting.value)) return
     items.value = [...result.items]
     total.value = result.total
     page.value = result.page
@@ -79,9 +87,11 @@ async function loadTriage() {
 
     hasLoaded.value = true
   } catch (err) {
-    error.value = getErrorMessage(err, 'Failed to load triage cases.')
+    if (request === requestId && !background) {
+      error.value = getErrorMessage(err, 'Failed to load triage cases.')
+    }
   } finally {
-    isLoading.value = false
+    if (request === requestId) isLoading.value = false
   }
 }
 
@@ -107,6 +117,8 @@ function handlePageChange(newPage) {
 async function handleConfirmCategory({ id, category }) {
   if (isSubmitting.value) return
 
+  requestId++
+  isLoading.value = false
   isSubmitting.value = true
   errorMessage.value = ''
   successMessage.value = ''

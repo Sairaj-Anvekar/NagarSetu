@@ -92,6 +92,18 @@ def test_triage_item_out_round_trip() -> None:
     assert dumped["reviewed_at"] == now
 
 
+def test_hotspot_minimum_after_combining_zone_counts(monkeypatch):
+    db = MagicMock()
+    db.execute.return_value.all.return_value = [
+        SimpleNamespace(lat=17.68, lon=75.88, cnt=3, zone_id=1, zone_name="Zone A"),
+        SimpleNamespace(lat=17.69, lon=75.91, cnt=2, zone_id=1, zone_name="Zone A"),
+        SimpleNamespace(lat=17.69, lon=75.91, cnt=2, zone_id=2, zone_name="Zone B"),
+    ]
+    monkeypatch.setattr(geocode_service, "reverse_geocode", lambda *args: None)
+    cells = admin_stats_service.get_hotspots(db, None)
+    assert [(cell.latitude, cell.count) for cell in cells] == [(17.69, 4)]
+
+
 def test_hotspot_cell_explicit_fields() -> None:
     cell = HotspotCell(
         latitude=17.675123,
