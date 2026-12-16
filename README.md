@@ -17,10 +17,10 @@ Citizens report civic issues via a Telegram bot, AI (MobileNetV2 for images, Dis
 | Backend            | FastAPI, SQLAlchemy 2.0, Alembic                           |
 | Database           | PostgreSQL 16 + PostGIS                                    |
 | Cache / State      | Redis 7                                                    |
-| Object Storage     | MinIO/S3                                                   |
+| Object Storage     | Floci (S3-compatible object storage)                       |
 | Frontend           | Vue 3 + Vite + Bootstrap 5 + Pinia                         |
 | AI/ML              | MobileNetV2, DistilBERT, TensorFlow/Keras, Transformers    |
-| Infrastructure     | Docker, Nginx, AWS EC2, GitHub Actions                     |
+| Infrastructure     | Docker Compose, Caddy, Tailscale, GitHub Actions          |
 
 ## Repository Layout
 
@@ -28,15 +28,21 @@ Citizens report civic issues via a Telegram bot, AI (MobileNetV2 for images, Dis
 smart-grievance-system/
 ├── .github/         # CI/CD workflows and repository automation
 ├── backend/         # FastAPI application, database models, and API endpoints
-├── docs/            # Project documentation and specifications
+├── deploy/demo/     # Demo build, reverse proxy and HTTPS setup
 ├── frontend/        # Vue 3 web dashboard and worker PWA
-├── infra/           # Docker Compose, Nginx, and deployment configurations
-└── Project-Docs/    # Architectural guidelines, sprint plans, and project roadmaps
+├── docker-compose.yml
+└── docker-compose.demo.yml
 ```
 
 ## Local Setup
 
-Docker Compose setup will be finalized in the next milestone (feature/docker-compose).
+The backend and Telegram bot use Docker Compose. Floci stores complaint and
+resolution photos through the S3 API. Keep the public storage endpoint aligned
+with the demo origin so signed photo links work.
+
+For frontend development, run `npm ci` in `frontend/`, then `npm run dev`.
+Use `npm run build` for a production build. The demo serves `frontend/dist/`
+directly, so follow the [demo setup](deploy/demo/README.md) when rebuilding it.
 
 ## Branching Rules
 
@@ -45,8 +51,6 @@ Docker Compose setup will be finalized in the next milestone (feature/docker-com
 - `feature/<short-description>` branches are created from `dev` and merged via PR into `dev`
 - Never commit directly to `main` or `dev`
 - One task = one branch
-
-For detailed branching conventions and guidelines, see [Project-Docs/Branching-Strategy.md](Project-Docs/Branching-Strategy.md).
 
 ## License
 
