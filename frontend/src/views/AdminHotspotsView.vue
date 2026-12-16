@@ -188,7 +188,7 @@ onMounted(() => {
     <div v-else-if="hotspots.length === 0" class="admin-hotspots__state-card admin-hotspots__empty">
       <EmptyState
         title="No hotspots found"
-        message="No complaint clusters match the selected criteria."
+        message="No location has four or more complaints for these filters."
       />
     </div>
 

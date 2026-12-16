@@ -289,6 +289,7 @@ def get_hotspots(
         .where(
             department_filter(Complaint.department_id, department_id),
             Complaint.location.is_not(None),
+            func.ST_Covers(Zone.boundary, Complaint.location),
             Complaint.created_at >= cutoff,
         )
     )
@@ -325,6 +326,8 @@ def get_hotspots(
 
     merged_cells: list[dict[str, Any]] = []
     for cell_data in cells_map.values():
+        if cell_data["count"] < 4:
+            continue
         zone_counts = cell_data["zone_counts"]
         if zone_counts:
             best_zone_id = min(

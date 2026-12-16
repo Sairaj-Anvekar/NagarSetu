@@ -138,52 +138,21 @@ describe('ComplaintTimelineCard', () => {
     })
 
     const items = wrapper.findAll('.timeline-list li')
-    expect(items).toHaveLength(6)
+    expect(items).toHaveLength(4)
 
     expect(items[0].text()).toContain('Complaint Submitted')
     expect(items[0].text()).toContain('by Citizen')
 
-    expect(items[1].text()).toContain('Category predicted by AI (94%)')
-    expect(items[1].text()).toContain('by System')
+    expect(wrapper.text()).not.toContain('Category predicted')
+    expect(wrapper.text()).not.toContain('Category confirmed')
+    expect(items[1].text()).toContain('Assigned to a worker')
+    expect(items[1].text()).toContain('by Administrator')
 
-    expect(items[2].text()).toContain('Category confirmed')
-    expect(items[2].text()).toContain('by Administrator')
+    expect(items[2].text()).toContain('Work started')
+    expect(items[2].text()).toContain('by Worker')
 
-    expect(items[3].text()).toContain('Assigned to a worker')
-    expect(items[3].text()).toContain('by Administrator')
-
-    expect(items[4].text()).toContain('Work started')
-    expect(items[4].text()).toContain('by Worker')
-
-    expect(items[5].text()).toContain('Marked completed')
-    expect(items[5].text()).toContain('by Worker')
-  })
-
-  it('renders CLASSIFIED without confidence when confidence is missing or not a number', () => {
-    const classifiedComplaint = {
-      ...baseComplaint,
-      logs: [
-        {
-          event_type: 'CLASSIFIED',
-          created_at: '2026-11-14T09:05:00Z',
-          details: { source: 'rule' },
-        },
-        {
-          event_type: 'CLASSIFIED',
-          created_at: '2026-11-14T09:06:00Z',
-          details: null,
-        },
-      ],
-    }
-
-    const wrapper = mount(ComplaintTimelineCard, {
-      props: { complaint: classifiedComplaint },
-    })
-
-    const items = wrapper.findAll('.timeline-list li')
-    expect(items[0].text()).toContain('Category predicted by AI')
-    expect(items[0].text()).not.toContain('%')
-    expect(items[1].text()).toContain('Category predicted by AI')
+    expect(items[3].text()).toContain('Marked completed')
+    expect(items[3].text()).toContain('by Worker')
   })
 
   it('renders DEFERRED with worker_deactivated message and generic message otherwise', () => {

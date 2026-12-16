@@ -15,7 +15,11 @@ const timelineSteps = computed(() => {
 })
 
 const logs = computed(() => {
-  return Array.isArray(props.complaint?.logs) ? props.complaint.logs : []
+  const events = props.complaint?.logs
+  if (!Array.isArray(events)) return []
+  return events.filter(event =>
+    !['classified', 'confirmed'].includes(event.event_type?.trim().toLowerCase()),
+  )
 })
 
 function formatEventType(eventOrType, maybeDetails) {
@@ -37,16 +41,6 @@ function formatEventType(eventOrType, maybeDetails) {
   switch (normalized) {
     case 'created':
       return 'Complaint Submitted'
-    case 'classified': {
-      const conf = details?.confidence
-      if (typeof conf === 'number' && !Number.isNaN(conf)) {
-        const pct = conf <= 1 ? Math.round(conf * 100) : Math.round(conf)
-        return `Category predicted by AI (${pct}%)`
-      }
-      return 'Category predicted by AI'
-    }
-    case 'confirmed':
-      return 'Category confirmed'
     case 'assigned':
       return 'Assigned to a worker'
     case 'started':

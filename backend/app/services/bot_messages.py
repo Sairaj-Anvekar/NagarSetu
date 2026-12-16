@@ -109,10 +109,6 @@ MSG_ASK_LOCATION = (
 
 MSG_LOCATION_RECEIVED = "📍 Got it! Location saved."
 
-MSG_OUTSIDE_SERVICE_AREA = (
-    "🗺 That spot is outside our service area. Please share a location inside Solapur."
-)
-
 MSG_EXPIRED = (
     "⏱ <b>Report timed out</b>\n"
     "Nothing was saved. Tap Raise a Complaint to start again."
@@ -185,6 +181,11 @@ MSG_STATUS_NOT_FOUND = (
 
 MSG_GENERIC_ERROR = "⚠️ Something went wrong on our side. Please try again in a minute."
 
+MSG_OUTSIDE_SERVICE_AREA = (
+    "NagarSetu is not available at this location. "
+    "Please share a location within Solapur’s service zones or tap Cancel."
+)
+
 MSG_LOCATION_NOT_EXPECTED = (
     "📍 <b>Where is it?</b>  ●●●○\n\n"
     "Please share the location using <b>📍 Share location</b> below, "
@@ -240,7 +241,7 @@ def _format_understood(
         f"Handled by: {escape_text(dept)}"
     )
     if not confident:
-        msg += "\n\n<i>I'm not fully sure, so an official will double-check it for you.</i>"
+        msg += "\n\n<i>Once you submit this report, an official will review its category.</i>"
     return msg
 
 

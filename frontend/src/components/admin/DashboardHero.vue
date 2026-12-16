@@ -35,7 +35,7 @@ const greetingTime = computed(() => {
 
 const displayName = computed(() => {
   const trimmed = typeof props.userName === 'string' ? props.userName.trim() : ''
-  if (!trimmed) return 'Admin'
+  if (!trimmed || /^central\b/i.test(trimmed)) return 'Admin'
   return trimmed.split(' ')[0] || 'Admin'
 })
 

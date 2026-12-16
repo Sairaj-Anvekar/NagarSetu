@@ -106,6 +106,23 @@ describe('AdminTriageView', () => {
     )
   })
 
+  it('refreshes a previously empty pending queue when a report arrives', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    vi.spyOn(triageApi, 'fetchTriageItems')
+      .mockResolvedValueOnce({ items: [], total: 0, page: 1, pageSize: 20 })
+      .mockResolvedValueOnce(createMockPendingResponse())
+    const wrapper = mount(AdminTriageView, { global: { plugins: [pinia] } })
+    try {
+      await flushPromises()
+      vi.advanceTimersByTime(30000)
+      await flushPromises()
+      expect(wrapper.text()).toContain('GRV-2026-TR02')
+    } finally {
+      wrapper.unmount()
+      vi.useRealTimers()
+    }
+  })
+
   it('loads pending cases on mount, updates badge store, and selects first item', async () => {
     vi.spyOn(triageApi, 'fetchTriageItems').mockResolvedValueOnce(createMockPendingResponse())
     const setBadgeSpy = vi.spyOn(badgeStore, 'setPendingCount')

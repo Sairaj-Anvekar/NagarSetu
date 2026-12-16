@@ -153,17 +153,15 @@ def _reply_status(
         _say(client, inc.chat_id, bot_messages.format_status(complaint, now))
 
 
-def _describe_location(db: Session, latitude: float, longitude: float) -> str:
+def _describe_location(db: Session, latitude: float, longitude: float, zone_id: int) -> str:
     try:
         name = geocode_service.reverse_geocode(latitude, longitude)
         if name:
             return name
 
-        zone_id = complaint_service.find_zone_id(db, latitude, longitude)
-        if zone_id is not None:
-            zone = db.get(Zone, zone_id)
-            if zone is not None and zone.name:
-                return zone.name
+        zone = db.get(Zone, zone_id)
+        if zone is not None and zone.name:
+            return zone.name
 
         return "Pinned location"
     except Exception as exc:
@@ -270,6 +268,17 @@ def _begin_report(client: TelegramClient, chat_id: int, session: dict | None) ->
     _say(client, chat_id, bot_messages.MSG_NEW_REPORT, bot_messages.cancel_keyboard())
 
 
+def _request_supported_location(client: TelegramClient, chat_id: int, session: dict) -> None:
+    session.update(
+        state=session_service.State.AWAITING_LOCATION.value,
+        latitude=None, longitude=None, address=None,
+    )
+    session.pop("return_state", None)
+    session_service.save_session(chat_id, session)
+    _say(client, chat_id, bot_messages.MSG_OUTSIDE_SERVICE_AREA,
+         bot_messages.location_reply_keyboard())
+
+
 def _apply_location(
     db: Session,
     client: TelegramClient,
@@ -283,9 +292,13 @@ def _apply_location(
         _say(client, inc.chat_id, bot_messages.MSG_LOCATION_NOT_EXPECTED)
         return
 
+    zone_id = complaint_service.find_zone_id(db, lat, lng)
+    if zone_id is None:
+        _request_supported_location(client, inc.chat_id, session)
+        return
     session["latitude"] = lat
     session["longitude"] = lng
-    session["address"] = _describe_location(db, lat, lng)
+    session["address"] = _describe_location(db, lat, lng, zone_id)
     session.pop("return_state", None)
     session["state"] = session_service.State.SUMMARY.value
     session_service.save_session(inc.chat_id, session)
@@ -325,6 +338,10 @@ def _submit(
     uploaded_evidence_key: str | None = None
 
     try:
+        # Older drafts can contain coordinates accepted before service-area validation.
+        if complaint_service.find_zone_id(db, latitude, longitude) is None:
+            _request_supported_location(client, inc.chat_id, session)
+            return
         evidence_file_id = session.get("evidence_photo_file_id")
         if evidence_file_id and not session.get("image_key"):
             data = client.get_file_bytes(
@@ -809,14 +826,14 @@ def _handle_new_input(
         session["input_type"] = "image"
         session["source"] = "image"
         session["image_key"] = key
-        session["needs_review"] = prediction.needs_review
+        session["needs_review"] = not classification_service.is_confident(prediction)
         session["category"] = prediction.category
         session["confidence"] = prediction.confidence
         session["state"] = session_service.State.AWAITING_LOCATION.value
         session_service.save_session(inc.chat_id, session)
 
         _say(client, inc.chat_id, bot_messages.format_photo_understood(
-            prediction.category, confident=classification_service.is_confident(prediction)
+            prediction.category, confident=not session["needs_review"]
         ))
         _say(client, inc.chat_id, bot_messages.MSG_ASK_LOCATION,
              bot_messages.location_reply_keyboard())
@@ -855,14 +872,14 @@ def _handle_new_input(
         session["source"] = "text"
         session["image_key"] = None
         session["evidence_photo_file_id"] = None
-        session["needs_review"] = prediction.needs_review
+        session["needs_review"] = not classification_service.is_confident(prediction)
         session["category"] = prediction.category
         session["confidence"] = prediction.confidence
         session["state"] = session_service.State.AWAITING_EVIDENCE.value
         session_service.save_session(inc.chat_id, session)
 
         _say(client, inc.chat_id, bot_messages.format_text_understood(
-            prediction.category, confident=classification_service.is_confident(prediction)
+            prediction.category, confident=not session["needs_review"]
         ))
         _say(client, inc.chat_id, bot_messages.MSG_ASK_EVIDENCE, bot_messages.evidence_keyboard())
     else:

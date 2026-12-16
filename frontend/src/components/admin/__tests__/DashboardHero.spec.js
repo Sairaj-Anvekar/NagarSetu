@@ -14,6 +14,13 @@ function createTestRouter() {
 }
 
 describe('DashboardHero', () => {
+  it('uses Admin for the shared central account', () => {
+    const wrapper = mount(DashboardHero, {
+      props: { userName: 'Central Admin' },
+      global: { plugins: [createTestRouter()] },
+    })
+    expect(wrapper.get('.dashboard-hero__greeting').text()).toMatch(/, Admin$/)
+  })
   it('renders greeting by hour of the day', () => {
     const morning = new Date(2026, 10, 23, 9, 30) // 9:30 AM
     const afternoon = new Date(2026, 10, 23, 14, 0) // 2:00 PM
