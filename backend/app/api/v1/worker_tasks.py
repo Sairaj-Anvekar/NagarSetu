@@ -10,6 +10,7 @@ from fastapi import (
     Form,
     HTTPException,
     Query,
+    Response,
     UploadFile,
     status,
 )
@@ -28,6 +29,7 @@ from app.services import (
     nsfw_check_service,
     storage_service,
     task_service,
+    worker_profile,
 )
 
 logger = logging.getLogger(__name__)
@@ -37,6 +39,30 @@ router = APIRouter(tags=["worker tasks"])
 
 def _max_upload_bytes() -> int:
     return get_settings().max_upload_bytes
+
+
+@router.get("/workers/me/photo")
+def my_photo(
+    response: Response,
+    worker: Annotated[Worker, Depends(get_current_worker)],
+) -> dict[str, str | None]:
+    response.headers["Cache-Control"] = "no-store"
+    return {"photo": worker_profile.photo_url(worker)}
+
+
+@router.post("/workers/me/photo")
+def upload_photo(
+    response: Response,
+    worker: Annotated[Worker, Depends(get_current_worker)],
+    db: Annotated[Session, Depends(get_db)],
+    photo: UploadFile,
+) -> dict[str, str | None]:
+    try:
+        worker.avatar = worker_profile.thumbnail(photo.file.read(_max_upload_bytes() + 1))
+    except image_service.ImageRejected as exc:
+        raise HTTPException(422, str(exc)) from exc
+    db.commit()
+    return my_photo(response, worker)
 
 
 @router.get("/workers/me/tasks", response_model=Page[TaskOut])

@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { getInitials } from '../../utils/initials'
 
 const props = defineProps({
+  photo: String,
   name: {
     type: String,
     default: '',
@@ -20,11 +21,13 @@ const initials = computed(() => getInitials(displayName.value))
 <template>
   <div class="ns-account-profile-card">
     <div class="ns-worker-account__avatar" aria-hidden="true">
-      {{ initials }}
+      <img v-if="photo" :src="photo" alt="" class="w-100 rounded-circle" />
+      <template v-else>{{ initials }}</template>
     </div>
     <div class="ns-account-profile-card__info">
       <h2 class="ns-worker-account__name">{{ displayName }}</h2>
       <div class="ns-worker-account__role">Field worker</div>
+      <slot />
     </div>
   </div>
 </template>

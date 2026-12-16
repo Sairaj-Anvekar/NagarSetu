@@ -6,10 +6,10 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_current_admin
 from app.core.admin_scope import admin_department
 from app.db.session import get_db
-from app.models import Admin
+from app.models import Admin, Worker
 from app.schemas.common import Page
 from app.schemas.workers import WorkerCreate, WorkerCreated, WorkerOut, WorkerUpdate
-from app.services import worker_service
+from app.services import worker_profile, worker_service
 
 router = APIRouter(
     prefix="/workers",
@@ -41,6 +41,24 @@ def get_workers(
         page=page,
         page_size=page_size,
     )
+
+
+@router.get("/{worker_id}/details")
+def worker_details(
+    worker_id: int,
+    response: Response,
+    db: Annotated[Session, Depends(get_db)],
+    admin: Annotated[Admin, Depends(get_current_admin)],
+):
+    scope = admin_department(admin)
+    worker = db.get(Worker, worker_id)
+    if worker is None or (scope is not None and worker.department_id != scope):
+        raise HTTPException(404, "Worker not found")
+    response.headers["Cache-Control"] = "no-store"
+    return {
+        "photo": worker_profile.photo_url(worker),
+        **worker_profile.performance(db, worker_id, scope),
+    }
 
 
 @router.post("", response_model=WorkerCreated, status_code=status.HTTP_201_CREATED)

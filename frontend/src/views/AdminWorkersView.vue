@@ -13,6 +13,9 @@ import { getErrorMessage } from '../utils/apiError'
 import { formatPhone } from '../utils/formatPhone'
 import { labelOf } from '../utils/labelOf'
 import WorkerPlacementForm from '../components/admin/WorkerPlacementForm.vue'
+import WorkerDetails from '../components/admin/WorkerDetails.vue'
+
+const selectedWorker = ref(null)
 
 const workers = ref([])
 const total = ref(0)
@@ -233,6 +236,11 @@ defineExpose({
 
 <template>
   <div class="admin-workers-view">
+    <WorkerDetails
+      v-if="selectedWorker"
+      :worker="selectedWorker"
+      @close="selectedWorker = null"
+    />
     <PageHeader title="Workers" :subtitle="subtitle">
       <template #actions>
         <RouterLink :to="{ name: 'admin-worker-new' }" class="btn btn-primary btn-sm ns-btn-gradient">
@@ -398,7 +406,13 @@ defineExpose({
             <DataTable :columns="columns" :rows="filteredWorkers" row-key="id" variant="admin">
               <template #cell-worker="{ row }">
                 <div class="worker-identity">
-                  <span class="worker-name fw-semibold d-block">{{ row.name }}</span>
+                  <button
+                    type="button"
+                    class="worker-name fw-semibold d-block"
+                    :aria-label="`View details for ${row.name}`"
+                    aria-haspopup="dialog"
+                    @click="selectedWorker = row"
+                  >{{ row.name }}</button>
                   <span v-if="labelOf(row.department)" class="text-secondary small">
                     {{ labelOf(row.department) }}
                   </span>
@@ -684,8 +698,13 @@ defineExpose({
 }
 
 .worker-name {
-  font-weight: 600;
-  color: #0E2233;
+  padding: 0;
+  border: none;
+  background: transparent;
+  text-align: left;
+  color: #096679;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .worker-zone,

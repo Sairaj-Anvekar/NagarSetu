@@ -1,5 +1,7 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, onMounted, ref } from 'vue'
+import http from '../api/http'
+import { getErrorMessage } from '../utils/apiError'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { getLoginRoute } from '../utils/loginRoute'
@@ -11,6 +13,39 @@ import InstallCard from '../components/worker/InstallCard.vue'
 
 const router = useRouter()
 const auth = useAuthStore()
+const photo = ref(null)
+const busy = ref(false)
+const message = ref('')
+const photoPath = '/workers/me/photo'
+
+async function syncPhoto(file) {
+  busy.value = true
+  message.value = ''
+  try {
+    if (file) {
+      const body = new FormData()
+      body.append('photo', file)
+      const { data } = await http.post(photoPath, body)
+      photo.value = data.photo
+      message.value = 'Photo updated'
+    } else {
+      const { data } = await http.get(photoPath)
+      photo.value = data.photo
+    }
+  } catch (err) {
+    message.value = file ? getErrorMessage(err) : 'Could not load profile photo.'
+  } finally {
+    busy.value = false
+  }
+}
+
+function selectPhoto(event) {
+  const file = event.target.files?.[0]
+  event.target.value = ''
+  if (file) syncPhoto(file)
+}
+
+onMounted(() => syncPhoto())
 
 const workerName = computed(() => {
   const name = auth.user?.name
@@ -35,7 +70,18 @@ function handleLogout() {
 
     <main class="worker-account-page__content">
       <div class="worker-account-page__profile-wrap">
-        <AccountProfileCard :name="workerName" />
+        <AccountProfileCard :name="workerName" :photo="photo">
+          <label class="photo-picker">
+            {{ photo ? 'Change photo' : 'Add photo' }}
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              :disabled="busy"
+              @change="selectPhoto"
+            />
+          </label>
+          <small v-if="message || busy" role="status">{{ busy ? 'Please wait…' : message }}</small>
+        </AccountProfileCard>
       </div>
 
       <AccountInfoRows
@@ -62,6 +108,26 @@ function handleLogout() {
 </template>
 
 <style scoped>
+.photo-picker {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  width: fit-content;
+  color: #096679;
+  font-size: 14px;
+  font-weight: 600;
+}
+.photo-picker:focus-within { outline: 2px solid #096679; }
+.photo-picker input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
 .worker-account-page {
   min-height: 100%;
   background-color: var(--ns-worker-page-bg, #f3f6fa);
