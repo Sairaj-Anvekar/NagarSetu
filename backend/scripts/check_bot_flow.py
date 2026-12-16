@@ -272,7 +272,7 @@ def main() -> None:
         rows = (msg.get("reply_markup") or {}).get("inline_keyboard") or []
         cb_datas = [btn["callback_data"] for row in rows for btn in row]
         return cb_datas == [
-            "sub:yes", "sub:no", "edit:location", "edit:description", "edit:photo", "edit:category",
+            "sub:yes", "sub:no", "edit:location", "edit:description",
         ]
 
     start_counts: dict[str, int] = {}
@@ -345,7 +345,7 @@ def main() -> None:
         evi_prompt_ok_3 = (
             sess_3_evi is not None
             and sess_3_evi["state"] == session_service.State.AWAITING_EVIDENCE
-            and "Message understood" in client_3.messages[-1]["text"]
+            and bot_messages.MSG_ASK_EVIDENCE == client_3.messages[-1]["text"]
         )
         bot_handler.handle_update(
             db,
@@ -474,7 +474,7 @@ def main() -> None:
         )
         run_check(4, "captioned photo assigned to worker", ok_4)
 
-        # Check 5: photo without caption -> reply has "not fully sure", submit -> triage row 0.30
+        # Check 5: low confidence photos proceed to location and then triage.
         cid_5 = next_chat_id()
         client_5 = FakeBotClient()
         jpeg_5 = make_jpeg_bytes()
@@ -490,7 +490,7 @@ def main() -> None:
             ),
             commit=db.flush,
         )
-        not_sure_present = "not fully sure" in client_5.messages[-1]["text"]
+        location_prompted = client_5.messages[-1]["text"] == bot_messages.MSG_ASK_LOCATION
 
         bot_handler.handle_update(
             db,
@@ -520,7 +520,7 @@ def main() -> None:
 
         ok_5 = (
             summary_buttons_ok_5
-            and not_sure_present
+            and location_prompted
             and triage_5 is not None
             and triage_5.status.lower() == "pending"
             and round(triage_5.ai_confidence, 2) == 0.30
