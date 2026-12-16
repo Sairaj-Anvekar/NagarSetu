@@ -40,24 +40,21 @@ __all__ = [
     "escape_text",
     "evidence_keyboard",
     "format_completion",
-    "format_detected",
     "format_eta",
     "format_ist",
-    "format_my_complaints",
     "format_photo_understood",
+    "format_text_understood",
+    "format_my_complaints",
     "format_status",
     "format_submitted",
     "format_summary",
     "format_target",
-    "format_text_understood",
     "location_reply_keyboard",
     "main_menu_keyboard",
     "out_of_scope_keyboard",
-    "photo_understood_keyboard",
     "receipt_keyboard",
     "retry_photo_keyboard",
     "summary_keyboard",
-    "text_understood_keyboard",
     "welcome_keyboard",
 ]
 
@@ -131,8 +128,6 @@ MSG_USE_BUTTONS = "👆 Please use the buttons, or send a photo or text."
 MSG_STALE_BUTTON = "This button belongs to an earlier step. Please use the latest report prompt."
 MSG_DRAFT_EXISTS = "You have an unfinished report. Continue it, or discard it and start again?"
 MSG_EDIT_DESCRIPTION = "✍️ Send the updated description (5–1000 characters), or tap Back."
-MSG_EDIT_PHOTO = "📷 Send a replacement photo, or tap Back to keep the current photo."
-MSG_CHOOSE_CATEGORY = "🗂 Choose the category that best matches the problem, or tap Back."
 MSG_REQUIRED_PHOTO = "📷 This category needs a photo. Please send one showing the problem."
 
 MSG_CANCELLED = (
@@ -265,14 +260,6 @@ def format_text_understood(
     return _format_understood("Message understood", category, department, confident)
 
 
-def format_detected(
-    category: str,
-    confident: bool = True,
-    department: str | None = None,
-) -> str:
-    return format_photo_understood(category, department=department, confident=confident)
-
-
 def format_summary(
     category: str,
     location_text: str,
@@ -309,13 +296,23 @@ def format_submitted(
     code: str,
     department: str | None = None,
     sla_hours: int | None = None,
+    worker_name: str | None = None,
+    worker_zone: str | None = None,
 ) -> str:
+    worker_line = (
+        f"Assigned to: <b>{escape_text(worker_name)}</b>" if worker_name
+        else "Worker assignment pending"
+    )
+    if worker_name and worker_zone:
+        zone = worker_zone.removeprefix("Zone ").lstrip("- ")
+        worker_line += f" (Zone - {escape_text(zone)})"
     dept_line = escape_text(department) if department else "Municipal Department"
     target_line = format_target(sla_hours) if sla_hours is not None else "within 48 hours"
     return (
         "🎉 <b>Report submitted</b>\n\n"
         f"🎫 Tracking ID: <b>{escape_text(code)}</b>\n"
         f"🏢 Department: {dept_line}\n"
+        f"{worker_line}\n"
         f"⏳ Target: {target_line}\n"
         "📌 Status: Submitted\n\n"
         "Thank you, citizen! Together, we make Solapur better. 🙏"
@@ -384,30 +381,10 @@ def cancel_keyboard() -> dict:
     )
 
 
-def photo_understood_keyboard() -> dict:
-    return inline_keyboard(
-        [
-            [("✅ Yes, that's right", "flow:confirm")],
-            [("That's not right", "edit:category")],
-            [("🔁 Send another photo", "flow:retry_photo")],
-        ]
-    )
-
-
 def retry_photo_keyboard() -> dict:
     return inline_keyboard(
         [
             [("🔁 Try again", "flow:retry_photo"), ("✖ Cancel", "flow:cancel")],
-        ]
-    )
-
-
-def text_understood_keyboard() -> dict:
-    return inline_keyboard(
-        [
-            [("✅ Yes, that's right", "flow:confirm")],
-            [("That's not right", "edit:category")],
-            [("✍️ Rewrite message", "flow:rewrite")],
         ]
     )
 
@@ -444,7 +421,6 @@ def summary_keyboard() -> dict:
         [
             [("✅ Submit", "sub:yes"), ("✖ Cancel", "sub:no")],
             [("Change location", "edit:location"), ("Edit description", "edit:description")],
-            [("Replace photo", "edit:photo"), ("Change category", "edit:category")],
         ]
     )
 
@@ -467,13 +443,6 @@ def draft_keyboard() -> dict:
         [("Continue draft", "draft:continue")],
         [("Discard and start again", "draft:discard")],
     ])
-
-
-def category_keyboard() -> dict:
-    return inline_keyboard(
-        [[(name, f"category:{index}")] for index, name in enumerate(CATEGORIES)]
-        + [[("Back", "edit:back")]]
-    )
 
 
 def reports_keyboard(complaints: list[Any]) -> dict:

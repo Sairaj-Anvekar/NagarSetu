@@ -84,34 +84,6 @@ def test_format_ist() -> None:
     assert bot_messages.format_ist(dt) == "10 Nov 2026, 12:00 PM IST"
 
 
-def test_format_understood_photo_and_text_with_department() -> None:
-    photo_ok = bot_messages.format_photo_understood(
-        "Potholes & Road Damage",
-        department="Public Works Department",
-        confident=True,
-    )
-    assert "✅ <b>Photo understood</b>  ●○○○" in photo_ok
-    assert "Category: <b>Potholes &amp; Road Damage</b>" in photo_ok
-    assert "Handled by: Public Works Department" in photo_ok
-    assert "not fully sure" not in photo_ok
-    assert "%" not in photo_ok
-
-    text_uncertain = bot_messages.format_text_understood(
-        "Streetlight",
-        department="Electrical Department",
-        confident=False,
-    )
-    assert "✅ <b>Message understood</b>  ●○○○" in text_uncertain
-    assert "Category: <b>Streetlight</b>" in text_uncertain
-    assert "Handled by: Electrical Department" in text_uncertain
-    assert "not fully sure, so an official will double-check it for you." in text_uncertain
-    assert "%" not in text_uncertain
-
-    compat = bot_messages.format_detected("Solid Waste & Garbage", confident=True)
-    assert "✅ <b>Photo understood</b>  ●○○○" in compat
-    assert "Handled by: Sanitation" in compat
-
-
 def test_format_target_and_eta() -> None:
     assert bot_messages.format_target(1) == "within 1 hour"
     assert bot_messages.format_target(4) == "within 4 hours"
@@ -171,6 +143,10 @@ def test_format_submitted() -> None:
     assert "🏢 Department: Electrical Department" in submitted
     assert "⏳ Target: within 4 hours" in submitted
     assert "📌 Status: Submitted" in submitted
+    assert "Worker assignment pending" in submitted
+    assigned = bot_messages.format_submitted(code, worker_name="A & B <C>")
+    assert "Assigned to: <b>A &amp; B &lt;C&gt;</b>" in assigned
+    assert "pending" not in assigned
 
 
 def test_format_completion() -> None:
@@ -275,9 +251,7 @@ def test_keyboards_callback_data_and_structure() -> None:
     inline_keyboards = [
         bot_messages.welcome_keyboard(),
         bot_messages.cancel_keyboard(),
-        bot_messages.photo_understood_keyboard(),
         bot_messages.retry_photo_keyboard(),
-        bot_messages.text_understood_keyboard(),
         bot_messages.out_of_scope_keyboard(),
         bot_messages.evidence_keyboard(),
         bot_messages.summary_keyboard(),
@@ -306,31 +280,11 @@ def test_keyboards_callback_data_and_structure() -> None:
 
     assert [
         (b["text"], b["callback_data"])
-        for row in bot_messages.photo_understood_keyboard()["inline_keyboard"]
-        for b in row
-    ] == [
-        ("✅ Yes, that's right", "flow:confirm"),
-        ("That's not right", "edit:category"),
-        ("🔁 Send another photo", "flow:retry_photo"),
-    ]
-
-    assert [
-        (b["text"], b["callback_data"])
         for row in bot_messages.retry_photo_keyboard()["inline_keyboard"]
         for b in row
     ] == [
         ("🔁 Try again", "flow:retry_photo"),
         ("✖ Cancel", "flow:cancel"),
-    ]
-
-    assert [
-        (b["text"], b["callback_data"])
-        for row in bot_messages.text_understood_keyboard()["inline_keyboard"]
-        for b in row
-    ] == [
-        ("✅ Yes, that's right", "flow:confirm"),
-        ("That's not right", "edit:category"),
-        ("✍️ Rewrite message", "flow:rewrite"),
     ]
 
     assert [
@@ -360,8 +314,6 @@ def test_keyboards_callback_data_and_structure() -> None:
         ("✖ Cancel", "sub:no"),
         ("Change location", "edit:location"),
         ("Edit description", "edit:description"),
-        ("Replace photo", "edit:photo"),
-        ("Change category", "edit:category"),
     ]
 
     assert [

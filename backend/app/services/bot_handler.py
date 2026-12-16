@@ -253,12 +253,8 @@ def _prompt_current(client: TelegramClient, chat_id: int, session: dict, now: da
         else:
             _say(client, chat_id, bot_messages.MSG_EVIDENCE_REMINDER,
                  bot_messages.evidence_keyboard())
-    elif state == session_service.State.CHOOSING_CATEGORY:
-        _say(client, chat_id, bot_messages.MSG_CHOOSE_CATEGORY, bot_messages.category_keyboard())
     elif state == session_service.State.EDITING_DESCRIPTION:
         _say(client, chat_id, bot_messages.MSG_EDIT_DESCRIPTION, bot_messages.back_keyboard())
-    elif state == session_service.State.EDITING_PHOTO:
-        _say(client, chat_id, bot_messages.MSG_EDIT_PHOTO, bot_messages.back_keyboard())
     else:
         _say(client, chat_id, bot_messages.MSG_NEW_REPORT, bot_messages.cancel_keyboard())
 
@@ -375,7 +371,10 @@ def _submit(
                 session["confidence"],
             )
 
-        assignment_service.assign_complaint(db, complaint.id, now=now)
+        assignment = assignment_service.assign_complaint(db, complaint.id, now=now)
+        worker = assignment.worker if assignment else None
+        worker_name = worker.name if worker else None
+        worker_zone = worker.zone.name if worker and worker.zone else None
         commit()
     except Exception as exc:
         db.rollback()
@@ -398,6 +397,8 @@ def _submit(
             complaint.tracking_code,
             department=dept,
             sla_hours=sla_hours,
+            worker_name=worker_name,
+            worker_zone=worker_zone,
         ),
         markup=main_menu_keyboard(),
     )
@@ -489,7 +490,7 @@ def _handle_callback(
         return
 
     if data in ("flow:retry_photo", "flow:retry_text"):
-        if session and session.get("state") == session_service.State.SUMMARY:
+        if session and session.get("state") != session_service.State.AWAITING_INPUT:
             _say(client, inc.chat_id, bot_messages.MSG_STALE_BUTTON)
             return
         _strip_buttons(client, inc)
@@ -534,17 +535,10 @@ def _handle_callback(
 
     edit_states = {
         "edit:description": session_service.State.EDITING_DESCRIPTION,
-        "edit:photo": session_service.State.EDITING_PHOTO,
         "edit:location": session_service.State.EDITING_LOCATION,
-        "edit:category": session_service.State.CHOOSING_CATEGORY,
     }
     if data in edit_states:
-        allowed = state == session_service.State.SUMMARY or (
-            data == "edit:category" and session.get("category")
-            and state in (session_service.State.AWAITING_EVIDENCE,
-                          session_service.State.AWAITING_LOCATION)
-        )
-        if allowed:
+        if state == session_service.State.SUMMARY:
             session["return_state"] = state
             session["state"] = edit_states[data].value
             session_service.save_session(inc.chat_id, session)
@@ -557,68 +551,6 @@ def _handle_callback(
         if state == session_service.State.EDITING_LOCATION:
             _say(client, inc.chat_id, "📍 Saved location kept.", main_menu_keyboard())
         _prompt_current(client, inc.chat_id, session, now)
-        return
-
-    if data.startswith("category:") and state == session_service.State.CHOOSING_CATEGORY:
-        choice = data.partition(":")[2]
-        names = list(CATEGORIES)
-        if not choice.isdigit() or int(choice) >= len(names):
-            _prompt_current(client, inc.chat_id, session, now)
-            return
-        session["category"] = names[int(choice)]
-        session["needs_review"] = True
-        session["confidence"] = 0.0
-        previous = session.pop("return_state", session_service.State.AWAITING_LOCATION.value)
-        if _needs_photo(session):
-            session["state"] = session_service.State.AWAITING_EVIDENCE.value
-        elif previous == session_service.State.SUMMARY:
-            session["state"] = previous
-        elif session.get("image_key") or session.get("evidence_photo_file_id"):
-            session["state"] = session_service.State.AWAITING_LOCATION.value
-        else:
-            session["state"] = session_service.State.AWAITING_EVIDENCE.value
-        session_service.save_session(inc.chat_id, session)
-        _prompt_current(client, inc.chat_id, session, now)
-        return
-
-    if data == "flow:confirm":
-        if state == session_service.State.AWAITING_LOCATION:
-            _strip_buttons(client, inc)
-            _say(
-                client,
-                inc.chat_id,
-                bot_messages.MSG_ASK_LOCATION,
-                markup=bot_messages.location_reply_keyboard(),
-            )
-            return
-        if state == session_service.State.AWAITING_EVIDENCE:
-            _strip_buttons(client, inc)
-            _say(
-                client,
-                inc.chat_id,
-                bot_messages.MSG_ASK_EVIDENCE,
-                markup=bot_messages.evidence_keyboard(),
-            )
-            return
-        _prompt_current(client, inc.chat_id, session, now)
-        return
-
-    if data == "flow:rewrite":
-        if state not in (
-            session_service.State.AWAITING_EVIDENCE,
-            session_service.State.AWAITING_INPUT,
-        ):
-            _prompt_current(client, inc.chat_id, session, now)
-            return
-        _strip_buttons(client, inc)
-        _reset_to_awaiting_input(session)
-        session_service.save_session(inc.chat_id, session)
-        _say(
-            client,
-            inc.chat_id,
-            bot_messages.MSG_NEW_REPORT,
-            markup=bot_messages.cancel_keyboard(),
-        )
         return
 
     if data == "sub:yes":
@@ -680,7 +612,7 @@ def _handle_message_in_state(
 ) -> None:
     state = session.get("state")
 
-    if state in (session_service.State.AWAITING_EVIDENCE, session_service.State.EDITING_PHOTO):
+    if state == session_service.State.AWAITING_EVIDENCE:
         if inc.photo_file_id is not None:
             settings = get_settings()
             _typing(client, inc.chat_id)
@@ -703,7 +635,7 @@ def _handle_message_in_state(
                 return
 
             try:
-                image = image_service.validate_image(
+                image_service.validate_image(
                     data, max_bytes=settings.max_upload_bytes
                 )
             except image_service.ImageRejected as exc:
@@ -715,25 +647,12 @@ def _handle_message_in_state(
                 _say(client, inc.chat_id, bot_messages.MSG_IMAGE_REJECTED)
                 return
 
-            if state == session_service.State.EDITING_PHOTO:
-                key = f"complaints/{uuid.uuid4()}/photo.{image.extension}"
-                try:
-                    storage_service.get_storage().put_object(key, data, image.content_type)
-                except storage_service.StorageError:
-                    _say(client, inc.chat_id, bot_messages.MSG_STORAGE_DOWN)
-                    return
-                _delete_session_image(session)
-                session["image_key"] = key
-                session["evidence_photo_file_id"] = None
-                session["needs_review"] = True
-                session["state"] = session.pop("return_state", session_service.State.SUMMARY.value)
-            else:
-                session["evidence_photo_file_id"] = inc.photo_file_id
-                session["state"] = (
-                    session_service.State.SUMMARY.value
-                    if session.get("latitude") is not None and session.get("longitude") is not None
-                    else session_service.State.AWAITING_LOCATION.value
-                )
+            session["evidence_photo_file_id"] = inc.photo_file_id
+            session["state"] = (
+                session_service.State.SUMMARY.value
+                if session.get("latitude") is not None and session.get("longitude") is not None
+                else session_service.State.AWAITING_LOCATION.value
+            )
             session_service.save_session(inc.chat_id, session)
             _prompt_current(client, inc.chat_id, session, now)
             return
@@ -896,18 +815,11 @@ def _handle_new_input(
         session["state"] = session_service.State.AWAITING_LOCATION.value
         session_service.save_session(inc.chat_id, session)
 
-        dept, _ = _category_details(prediction.category)
-        msg = bot_messages.format_photo_understood(
-            prediction.category,
-            department=dept,
-            confident=classification_service.is_confident(prediction),
-        )
-        _say(
-            client,
-            inc.chat_id,
-            msg,
-            markup=bot_messages.photo_understood_keyboard(),
-        )
+        _say(client, inc.chat_id, bot_messages.format_photo_understood(
+            prediction.category, confident=classification_service.is_confident(prediction)
+        ))
+        _say(client, inc.chat_id, bot_messages.MSG_ASK_LOCATION,
+             bot_messages.location_reply_keyboard())
     elif inc.text is not None:
         _typing(client, inc.chat_id)
         text = inc.text.strip()
@@ -949,18 +861,10 @@ def _handle_new_input(
         session["state"] = session_service.State.AWAITING_EVIDENCE.value
         session_service.save_session(inc.chat_id, session)
 
-        dept, _ = _category_details(prediction.category)
-        msg = bot_messages.format_text_understood(
-            prediction.category,
-            department=dept,
-            confident=classification_service.is_confident(prediction),
-        )
-        _say(
-            client,
-            inc.chat_id,
-            msg,
-            markup=bot_messages.text_understood_keyboard(),
-        )
+        _say(client, inc.chat_id, bot_messages.format_text_understood(
+            prediction.category, confident=classification_service.is_confident(prediction)
+        ))
+        _say(client, inc.chat_id, bot_messages.MSG_ASK_EVIDENCE, bot_messages.evidence_keyboard())
     else:
         return
 
@@ -1105,9 +1009,7 @@ def handle_update(
         session_service.State.AWAITING_LOCATION,
         session_service.State.SUMMARY,
         session_service.State.EDITING_DESCRIPTION,
-        session_service.State.EDITING_PHOTO,
         session_service.State.EDITING_LOCATION,
-        session_service.State.CHOOSING_CATEGORY,
     ):
         _handle_message_in_state(db, client, inc, session, now, commit)
         return

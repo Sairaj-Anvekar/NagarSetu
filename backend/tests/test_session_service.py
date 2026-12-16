@@ -184,8 +184,6 @@ def test_state_enum_has_only_valid_live_states():
         "AWAITING_LOCATION",
         "SUMMARY",
         "EDITING_DESCRIPTION",
-        "EDITING_PHOTO",
         "EDITING_LOCATION",
-        "CHOOSING_CATEGORY",
     ]
 
