@@ -1,7 +1,7 @@
 from datetime import datetime
 
 from geoalchemy2 import Geometry, WKBElement
-from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String, true
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, LargeBinary, String, true
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -20,6 +20,7 @@ class Worker(TimestampMixin, Base):
     name: Mapped[str] = mapped_column(String(100), nullable=False)
     phone: Mapped[str] = mapped_column(String(20), unique=True, nullable=False, index=True)
     pin_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    avatar: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
     department_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("department.id"), nullable=False
     )

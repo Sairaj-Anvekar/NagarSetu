@@ -5,6 +5,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { saveAuth } from '../../utils/authStorage'
 import { fetchMyHistory } from '../../api/workerApi'
+import http from '../../api/http'
 import WorkerHistoryView from '../WorkerHistoryView.vue'
 import WorkerAccountView from '../WorkerAccountView.vue'
 import EmptyState from '../../components/EmptyState.vue'
@@ -22,6 +23,11 @@ vi.mock('../../composables/useInstallPrompt', () => ({
 
 vi.mock('../../api/workerApi', () => ({
   fetchMyHistory: vi.fn(),
+}))
+
+vi.mock('../../api/http', () => ({
+  default: { get: vi.fn().mockResolvedValue({ data: { photo: null } }), post: vi.fn() },
+  setUnauthorizedHandler: vi.fn(),
 }))
 
 describe('Worker placeholder pages', () => {
@@ -66,6 +72,21 @@ describe('Worker placeholder pages', () => {
   })
 
   describe('WorkerAccountView', () => {
+    it('uploads a photo for the signed-in worker and shows the saved image', async () => {
+      await router.push('/worker/account')
+      wrapper = mount(WorkerAccountView, { global: { plugins: [router] } })
+      await flushPromises()
+      const input = wrapper.get('input[type=file]')
+      const file = new File(['photo'], 'avatar.jpg', { type: 'image/jpeg' })
+      Object.defineProperty(input.element, 'files', { value: [file] })
+      http.post.mockResolvedValueOnce({ data: { photo: 'saved.jpg' } })
+      await input.trigger('change')
+      await flushPromises()
+      expect(http.post).toHaveBeenCalledWith('/workers/me/photo', expect.any(FormData))
+      expect(http.post.mock.calls[0][1].get('photo').name).toBe('avatar.jpg')
+      expect(wrapper.get('.ns-worker-account__avatar img').attributes('src')).toBe('saved.jpg')
+    })
+
     it('shows worker initials, name, field worker role, masked phone, department, zone, and logs out to /login', async () => {
       saveAuth({
         token: 'test-token',
