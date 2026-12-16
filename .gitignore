@@ -42,7 +42,7 @@ backend/app/ml/models/
 # ========================
 # DOCKER
 # ========================
-# Docker volume data (database files, Redis dumps, MinIO storage)
+# Docker volume data (database files, Redis dumps, Floci storage)
 # This is runtime data, not source code
 docker-volumes/
 
@@ -102,7 +102,6 @@ npm-debug.log*
 *.npy
 postgres_data/
 redis_data/
-minio_data/
 *.local
 uploads/
 tmp/

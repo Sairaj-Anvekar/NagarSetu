@@ -25,10 +25,6 @@ class TextModelUnavailable(Exception):
     """Raised when the text model cannot be loaded or executed."""
 
 
-class OutOfScopeError(Exception):
-    """Raised when text classification predicts Out of Scope."""
-
-
 @dataclass(frozen=True)
 class TextPrediction:
     kind: str  # "category" or "out_of_scope"
